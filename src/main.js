@@ -120,7 +120,7 @@ class Home extends Phaser.Scene {
       });
       hitArea.on('pointerdown', () => {
         if (tab.action === 'testing') {
-          this.scene.start('Arena');
+          this.scene.start('Arena', { mode: 'testing' });
         } else if (tab.action === 'play') {
           this.showPlayPopup();
         } else {
@@ -186,8 +186,15 @@ class Home extends Phaser.Scene {
         button.setFillStyle(0x454b59, 1);
         text.setColor('#f0f1f5');
       });
-      // These options are intentionally visual-only until their modes are built.
-      button.on('pointerdown', () => this.showPlaceholder(label.toUpperCase()));
+      // Play vs AI launches the new opponent mode; online remains a placeholder.
+      button.on('pointerdown', () => {
+        if (label === 'Play vs AI') {
+          this.closePlayPopup();
+          this.scene.start('Arena', { mode: 'ai' });
+        } else {
+          this.showPlaceholder(label.toUpperCase());
+        }
+      });
       this.playPopup.add([button, text]);
     };
 
@@ -223,7 +230,9 @@ class Home extends Phaser.Scene {
 class Arena extends Phaser.Scene {
   constructor() { super('Arena'); }
 
-  create() {
+  create(data) {
+    this.aiEnabled = data?.mode === 'ai';
+
     // floor and walls
     this.add.rectangle(ARENA_W / 2, FLOOR_Y + 50, ARENA_W, 100, 0x555555);
     this.add.rectangle(WALL / 2, FLOOR_Y / 2, WALL, FLOOR_Y, 0x888888);
@@ -245,6 +254,9 @@ class Arena extends Phaser.Scene {
     this.ai.homeX = 1900;
     this.ai.physicsZone = this.createPhysicsZone(1900, FLOOR_Y - 48);
     this.aiController = createAIController();
+    // Keep Dummy Testing unchanged: the opponent is only active in Play vs AI.
+    this.ai.setVisible(this.aiEnabled);
+    if (!this.aiEnabled) this.ai.physicsZone.body.setEnable(false);
 
     // Grey dummies to test spells on. Their physics zones are independent of
     // the drawings, and homeX is now used only for respawning (not auto-return).
@@ -257,7 +269,7 @@ class Arena extends Phaser.Scene {
       dummy.maxFallSpeed = 0;
       return dummy;
     });
-    this.combatants = [this.player, this.ai, ...this.dummies];
+    this.combatants = [this.player, ...(this.aiEnabled ? [this.ai] : []), ...this.dummies];
     for (const f of this.combatants) this.addHealthBar(f);
 
     // Solid Arcade colliders stop the player and living dummies passing through
@@ -265,7 +277,7 @@ class Arena extends Phaser.Scene {
     for (const dummy of this.dummies) {
       this.physics.add.collider(this.player.physicsZone, dummy.physicsZone);
     }
-    this.physics.add.collider(this.player.physicsZone, this.ai.physicsZone);
+    if (this.aiEnabled) this.physics.add.collider(this.player.physicsZone, this.ai.physicsZone);
     for (let i = 0; i < this.dummies.length; i++) {
       for (let j = i + 1; j < this.dummies.length; j++) {
         this.physics.add.collider(this.dummies[i].physicsZone, this.dummies[j].physicsZone);
@@ -617,7 +629,7 @@ class Arena extends Phaser.Scene {
     for (const d of this.dummies) this.syncFigureToPhysics(d);
 
     this.updateCast(dt, this.player);
-    this.updateCast(dt, this.ai);
+    if (this.aiEnabled) this.updateCast(dt, this.ai);
 
     // Cursor-aimed projectiles travel on both axes and are removed outside the arena.
     for (const thing of this.projectiles) {
@@ -665,7 +677,7 @@ class Arena extends Phaser.Scene {
     // Its decisions are independent of rendering and can later be replaced by a
     // trained policy without changing how the Arena executes movement or spells.
     const aiBody = this.ai.physicsZone.body;
-    if (this.ai.hp > 0 && aiBody.enable) {
+    if (this.aiEnabled && this.ai.hp > 0 && aiBody.enable) {
       const decision = updateAIController(this.aiController, {
         x: this.ai.physicsZone.x,
         y: this.ai.physicsZone.y,
