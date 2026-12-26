@@ -90,7 +90,8 @@ class Arena extends Phaser.Scene {
     figure.setPosition(figure.physicsZone.x, figure.physicsZone.y + 48);
   }
 
-  // a stick figure (0,0 is between the feet)\n  makeStickFigure(x, colour) {
+  // a stick figure (0,0 is between the feet)
+  makeStickFigure(x, colour) {
     const g = this.add.graphics();
     g.lineStyle(6, colour);
     g.strokeCircle(0, -80, 16);
