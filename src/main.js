@@ -8,7 +8,8 @@ const BOLT_SPEED = 900, FIREBALL_SPEED = 250;
 const LIGHTNING_RANGE = 600;
 const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
 const MAX_HP = 100, RESPAWN_MS = 2000;
-const KNOCKBACK = 500; // starting push speed for a fireball hit
+const KNOCKBACK = 500; // horizontal launch speed from a fireball hit
+const KNOCKUP = 650; // upward launch speed; negative y is upwards
 const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to balance
 const CAST_TIME = { line: 0, zigzag: 0.2, spiral: 0.5, circle: 0.8 }; // seconds
 
@@ -98,6 +99,8 @@ class Arena extends Phaser.Scene {
       this.time.delayedCall(RESPAWN_MS, () => {
         figure.hp = MAX_HP;
         figure.bar.scaleX = 1;
+        figure.kbVx = 0;
+        figure.kbVy = 0;
         figure.setPosition(figure.homeX, FLOOR_Y).setVisible(true);
       });
     }
@@ -196,12 +199,20 @@ class Arena extends Phaser.Scene {
   // pulls the dummies (never the player), then they drift home
   moveDummies(dt) {
     for (const d of this.dummies) {
-      // knockback slides the figure, and the slide slows down
-      if (d.kbVx) {
-        d.x = Phaser.Math.Clamp(d.x + d.kbVx * dt, WALL + 22, ARENA_W - WALL - 22);
-        d.kbVx *= Math.exp(-6 * dt);
+      // Fireball knockback launches the dummy sideways and upwards.
+      if (d.kbVx || d.kbVy) {
+        d.x = Phaser.Math.Clamp(d.x + (d.kbVx || 0) * dt, WALL + 22, ARENA_W - WALL - 22);
+        d.kbVx = (d.kbVx || 0) * Math.exp(-6 * dt);
         if (Math.abs(d.kbVx) < 5) d.kbVx = 0;
+
+        d.kbVy = (d.kbVy || 0) + GRAVITY * dt;
+        d.y += d.kbVy * dt;
+        if (d.y >= FLOOR_Y) {
+          d.y = FLOOR_Y;
+          d.kbVy = 0;
+        }
       }
+      const airborne = d.y < FLOOR_Y || d.kbVy !== 0;
       let pulled = false;
       for (const s of this.spheres) {
         const dx = s.x - d.x, dy = s.y - (d.y - 48);
@@ -214,7 +225,7 @@ class Arena extends Phaser.Scene {
           d.y = Math.min(FLOOR_Y, d.y + dy / dist * step);
         }
       }
-      if (!pulled) {
+      if (!pulled && !airborne) {
         d.x += (d.homeX - d.x) * Math.min(1, 2 * dt);
         d.y += (FLOOR_Y - d.y) * Math.min(1, 5 * dt);
       }
@@ -247,7 +258,10 @@ class Arena extends Phaser.Scene {
         thing.y > d.y - 96 - thing.size && thing.y < d.y + thing.size);
       if (hit) {
         this.damage(hit, thing.damage);
-        if (thing.knockback) hit.kbVx = Math.sign(thing.vx) * KNOCKBACK;
+        if (thing.knockback) {
+          hit.kbVx = Math.sign(thing.vx) * KNOCKBACK;
+          hit.kbVy = -KNOCKUP;
+        }
       }
       const alive = !hit && thing.x > WALL && thing.x < ARENA_W - WALL;
       if (!alive) thing.destroy();
