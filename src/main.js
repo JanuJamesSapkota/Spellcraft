@@ -270,10 +270,19 @@ class Arena extends Phaser.Scene {
         // Apply a gradual force instead of resetting velocity every frame.
         // Repeatedly forcing velocity toward the sphere can fight collider separation
         // and squeeze multiple dummies together until they appear to overlap.
-        // Counteract gravity while pulled so the sphere can lift grounded dummies,
-        // then apply attraction in both axes instead of letting gravity win vertically.
-        body.setAcceleration(dx / dist * PULL_ACCEL, dy / dist * PULL_ACCEL - GRAVITY);
-        body.setMaxVelocity(PULL_SPEED, 900);
+        // Temporarily disable gravity and steer toward the sphere with a speed
+        // that decreases near its centre. This prevents gravity overpowering the
+        // lift while also stopping dummies shooting through the attraction point.
+        body.setAllowGravity(false);
+        const desiredSpeed = Math.min(PULL_SPEED, dist * 1.2);
+        const desiredVx = dx / dist * desiredSpeed;
+        const desiredVy = dy / dist * desiredSpeed;
+        const steering = 4;
+        body.setAcceleration(
+          (desiredVx - body.velocity.x) * steering,
+          (desiredVy - body.velocity.y) * steering
+        );
+        body.setMaxVelocity(PULL_SPEED, PULL_SPEED);
       }
 
       // Arcade gravity handles the full airborne arc. Record the fastest descent
@@ -300,6 +309,7 @@ class Arena extends Phaser.Scene {
       if (!pulled) {
         body.setAcceleration(0, 0);
         body.setMaxVelocity(10000, 10000);
+        body.setAllowGravity(true);
       }
 
       // Only add horizontal drag while grounded, so a fireball keeps its
