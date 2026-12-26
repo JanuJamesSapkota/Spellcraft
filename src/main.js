@@ -230,6 +230,8 @@ class Arena extends Phaser.Scene {
   constructor() { super('Arena'); }
 
   create(data) {
+    // Phaser reuses the Scene instance on restart, so reset the match state here.
+    this.gameOver = false;
     this.aiEnabled = data?.mode === 'ai';
 
     // floor and walls
