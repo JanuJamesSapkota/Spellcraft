@@ -9,6 +9,7 @@ const LIGHTNING_RANGE = 600;
 const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
 const MAX_HP = 100, RESPAWN_MS = 2000;
 const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to balance
+const CAST_TIME = { line: 0, zigzag: 0.2, spiral: 0.5, circle: 0.8 }; // seconds
 
 class Arena extends Phaser.Scene {
   create() {
@@ -37,6 +38,8 @@ class Arena extends Phaser.Scene {
     this.projectiles = []; // bolts and fireballs
     this.spheres = [];
     this.stroke = null; // mouse points while drawing
+    this.casting = null; // spell that is charging up
+    this.castBar = this.add.rectangle(0, 0, 50, 5, 0xef9f27).setOrigin(0, 0.5).setVisible(false);
     // setScrollFactor(0) keeps these fixed on screen when the camera moves
     this.strokeLine = this.add.graphics().setScrollFactor(0);
     this.message = this.add.text(20, 20, 'Draw a line, circle, zigzag or spiral', { fontSize: '24px' }).setScrollFactor(0);
@@ -52,7 +55,7 @@ class Arena extends Phaser.Scene {
     });
     const finish = () => {
       if (!this.stroke) return;
-      this.cast(classify(this.stroke), this.stroke);
+      this.startCast(classify(this.stroke), this.stroke);
       this.stroke = null;
       this.strokeLine.clear();
     };
@@ -84,6 +87,11 @@ class Arena extends Phaser.Scene {
     if (figure.hp <= 0) return;
     figure.hp = Math.max(0, figure.hp - amount);
     figure.bar.scaleX = figure.hp / MAX_HP;
+    // getting hit cancels your spell
+    if (figure === this.player && this.casting) {
+      this.casting = null;
+      this.message.setText('Interrupted!');
+    }
     if (figure.hp === 0) {
       figure.setVisible(false);
       this.time.delayedCall(RESPAWN_MS, () => {
@@ -92,6 +100,37 @@ class Arena extends Phaser.Scene {
         figure.setPosition(figure.homeX, FLOOR_Y).setVisible(true);
       });
     }
+  }
+
+  // begin charging a spell. You can't start another until it fires
+  startCast(shape, stroke) {
+    if (this.casting) return;
+    if (!shape) {
+      this.message.setText('Not recognised');
+      return;
+    }
+    // store world positions now, in case the camera moves while charging
+    const points = stroke.map((p) => ({ x: p.x + this.cameras.main.scrollX, y: p.y + this.cameras.main.scrollY }));
+    this.casting = { shape, points, time: 0 };
+    this.message.setText('Casting...');
+  }
+
+  updateCast(dt) {
+    const c = this.casting;
+    if (!c) {
+      this.castBar.setVisible(false);
+      return;
+    }
+    c.time += dt;
+    const needed = CAST_TIME[c.shape];
+    if (c.time >= needed) {
+      this.casting = null;
+      this.castBar.setVisible(false);
+      this.cast(c.shape, c.points);
+      return;
+    }
+    this.castBar.setPosition(this.player.x - 25, this.player.y - 124).setVisible(true);
+    this.castBar.scaleX = c.time / needed;
   }
 
   cast(shape, stroke) {
@@ -107,8 +146,6 @@ class Arena extends Phaser.Scene {
     } else if (shape === 'spiral') {
       this.pullSphere(stroke);
       this.message.setText('Pull sphere!');
-    } else {
-      this.message.setText('Not recognised');
     }
   }
 
@@ -147,9 +184,8 @@ class Arena extends Phaser.Scene {
 
   // appears where you drew the spiral
   pullSphere(stroke) {
-    const cam = this.cameras.main;
-    const x = stroke.reduce((sum, p) => sum + p.x, 0) / stroke.length + cam.scrollX;
-    const y = stroke.reduce((sum, p) => sum + p.y, 0) / stroke.length + cam.scrollY;
+    const x = stroke.reduce((sum, p) => sum + p.x, 0) / stroke.length;
+    const y = stroke.reduce((sum, p) => sum + p.y, 0) / stroke.length;
     const sphere = this.add.circle(x, y, 45, 0x7f77dd, 0.35).setStrokeStyle(3, 0x7f77dd);
     sphere.timeLeft = SPHERE_TIME;
     this.spheres.push(sphere);
@@ -191,6 +227,8 @@ class Arena extends Phaser.Scene {
       p.y = FLOOR_Y;
       this.vy = 0;
     }
+
+    this.updateCast(dt);
 
     // move bolts and fireballs, remove them when they reach a wall
     for (const thing of this.projectiles) thing.x += thing.vx * dt;
