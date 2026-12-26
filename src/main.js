@@ -263,7 +263,6 @@ class Arena extends Phaser.Scene {
     // one another. Dummy pairs also collide, so all figures share solid bodies.
     for (const dummy of this.dummies) {
       this.physics.add.collider(this.player.physicsZone, dummy.physicsZone);
-      this.physics.add.collider(this.ai.physicsZone, dummy.physicsZone);
     }
     this.physics.add.collider(this.player.physicsZone, this.ai.physicsZone);
     for (let i = 0; i < this.dummies.length; i++) {
