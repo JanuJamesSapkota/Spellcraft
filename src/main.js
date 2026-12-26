@@ -1,8 +1,12 @@
 import Phaser from 'phaser';
+import { classify } from './spells.js';
 
 const VIEW_W = 1280, VIEW_H = 720;
 const ARENA_W = 2400, FLOOR_Y = 620, WALL = 40;
 const SPEED = 350, JUMP = 700, GRAVITY = 1800;
+const BOLT_SPEED = 900, FIREBALL_SPEED = 250;
+const LIGHTNING_RANGE = 600;
+const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
 
 class Arena extends Phaser.Scene {
   create() {
@@ -11,26 +15,138 @@ class Arena extends Phaser.Scene {
     this.add.rectangle(WALL / 2, FLOOR_Y / 2, WALL, FLOOR_Y, 0x888888);
     this.add.rectangle(ARENA_W - WALL / 2, FLOOR_Y / 2, WALL, FLOOR_Y, 0x888888);
 
-    // stick figure (0,0 is between the feet)
-    const g = this.add.graphics();
-    g.lineStyle(6, 0xffffff);
-    g.strokeCircle(0, -80, 16);
-    g.lineBetween(0, -64, 0, -28);
-    g.lineBetween(-22, -48, 22, -48);
-    g.lineBetween(0, -28, -18, 0);
-    g.lineBetween(0, -28, 18, 0);
-    this.player = this.add.container(300, FLOOR_Y, [g]);
+    this.player = this.makeStickFigure(300, 0xffffff);
+
+    // grey dummies to test spells on
+    this.dummies = [700, 1000, 1400].map((x) => {
+      const dummy = this.makeStickFigure(x, 0x888888);
+      dummy.homeX = x;
+      return dummy;
+    });
     this.vy = 0;
 
     this.keys = this.input.keyboard.addKeys('W,A,D');
     this.cameras.main.setBounds(0, 0, ARENA_W, VIEW_H);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+
+    // spells
+    this.facing = 1; // 1 = right, -1 = left
+    this.projectiles = []; // bolts and fireballs
+    this.spheres = [];
+    this.stroke = null; // mouse points while drawing
+    // setScrollFactor(0) keeps these fixed on screen when the camera moves
+    this.strokeLine = this.add.graphics().setScrollFactor(0);
+    this.message = this.add.text(20, 20, 'Draw a line, circle, zigzag or spiral', { fontSize: '24px' }).setScrollFactor(0);
+
+    this.input.on('pointerdown', (ptr) => {
+      this.stroke = [{ x: ptr.x, y: ptr.y }];
+    });
+    this.input.on('pointermove', (ptr) => {
+      if (!this.stroke) return;
+      this.stroke.push({ x: ptr.x, y: ptr.y });
+      const last = this.stroke[this.stroke.length - 2];
+      this.strokeLine.lineStyle(4, 0xaaaaaa).lineBetween(last.x, last.y, ptr.x, ptr.y);
+    });
+    const finish = () => {
+      if (!this.stroke) return;
+      this.cast(classify(this.stroke), this.stroke);
+      this.stroke = null;
+      this.strokeLine.clear();
+    };
+    this.input.on('pointerup', finish);
+    this.input.on('pointerupoutside', finish);
+  }
+
+  // a stick figure (0,0 is between the feet)
+  makeStickFigure(x, colour) {
+    const g = this.add.graphics();
+    g.lineStyle(6, colour);
+    g.strokeCircle(0, -80, 16);
+    g.lineBetween(0, -64, 0, -28);
+    g.lineBetween(-22, -48, 22, -48);
+    g.lineBetween(0, -28, -18, 0);
+    g.lineBetween(0, -28, 18, 0);
+    return this.add.container(x, FLOOR_Y, [g]);
+  }
+
+  cast(shape, stroke) {
+    if (shape === 'line') {
+      this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED);
+      this.message.setText('Magic bolt!');
+    } else if (shape === 'circle') {
+      this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED);
+      this.message.setText('Fireball!');
+    } else if (shape === 'zigzag') {
+      this.lightning();
+      this.message.setText('Lightning!');
+    } else if (shape === 'spiral') {
+      this.pullSphere(stroke);
+      this.message.setText('Pull sphere!');
+    } else {
+      this.message.setText('Not recognised');
+    }
+  }
+
+  // send a bolt or fireball the way the player is facing
+  shoot(thing, speed) {
+    thing.setPosition(this.player.x + this.facing * 40, this.player.y - 48);
+    thing.vx = this.facing * speed;
+    this.projectiles.push(thing);
+  }
+
+  // appears instantly, then fades out
+  lightning() {
+    const g = this.add.graphics();
+    g.lineStyle(5, 0xef9f27);
+    g.beginPath();
+    let x = this.player.x + this.facing * 30;
+    const y = this.player.y - 48;
+    g.moveTo(x, y);
+    for (let i = 1; i <= 10; i++) {
+      x = Phaser.Math.Clamp(x + this.facing * LIGHTNING_RANGE / 10, WALL, ARENA_W - WALL);
+      g.lineTo(x, y + (i % 2 ? -25 : 25));
+    }
+    g.strokePath();
+    this.tweens.add({ targets: g, alpha: 0, duration: 400, onComplete: () => g.destroy() });
+  }
+
+  // appears where you drew the spiral
+  pullSphere(stroke) {
+    const cam = this.cameras.main;
+    const x = stroke.reduce((sum, p) => sum + p.x, 0) / stroke.length + cam.scrollX;
+    const y = stroke.reduce((sum, p) => sum + p.y, 0) / stroke.length + cam.scrollY;
+    const sphere = this.add.circle(x, y, 45, 0x7f77dd, 0.35).setStrokeStyle(3, 0x7f77dd);
+    sphere.timeLeft = SPHERE_TIME;
+    this.spheres.push(sphere);
+  }
+
+  // pulls the dummies (never the player), then they drift home
+  moveDummies(dt) {
+    for (const d of this.dummies) {
+      let pulled = false;
+      for (const s of this.spheres) {
+        const dx = s.x - d.x, dy = s.y - (d.y - 48);
+        const dist = Math.hypot(dx, dy);
+        if (dist > PULL_RANGE) continue;
+        pulled = true;
+        const step = Math.min(PULL_SPEED * dt, dist);
+        if (dist > 0) {
+          d.x += dx / dist * step;
+          d.y = Math.min(FLOOR_Y, d.y + dy / dist * step);
+        }
+      }
+      if (!pulled) {
+        d.x += (d.homeX - d.x) * Math.min(1, 2 * dt);
+        d.y += (FLOOR_Y - d.y) * Math.min(1, 5 * dt);
+      }
+    }
   }
 
   update(time, delta) {
     const dt = Math.min(delta, 50) / 1000;
     const p = this.player;
     const dir = this.keys.D.isDown - this.keys.A.isDown;
+    if (dir !== 0) this.facing = dir;
     p.x = Phaser.Math.Clamp(p.x + dir * SPEED * dt, WALL + 22, ARENA_W - WALL - 22);
 
     if (this.keys.W.isDown && p.y >= FLOOR_Y) this.vy = -JUMP;
@@ -40,6 +156,22 @@ class Arena extends Phaser.Scene {
       p.y = FLOOR_Y;
       this.vy = 0;
     }
+
+    // move bolts and fireballs, remove them when they reach a wall
+    for (const thing of this.projectiles) thing.x += thing.vx * dt;
+    this.projectiles = this.projectiles.filter((thing) => {
+      const inside = thing.x > WALL && thing.x < ARENA_W - WALL;
+      if (!inside) thing.destroy();
+      return inside;
+    });
+
+    // count down spheres, remove them after 3 seconds
+    this.spheres = this.spheres.filter((s) => {
+      s.timeLeft -= dt;
+      if (s.timeLeft <= 0) s.destroy();
+      return s.timeLeft > 0;
+    });
+    this.moveDummies(dt);
   }
 }
 
