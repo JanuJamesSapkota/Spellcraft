@@ -270,7 +270,9 @@ class Arena extends Phaser.Scene {
         // Apply a gradual force instead of resetting velocity every frame.
         // Repeatedly forcing velocity toward the sphere can fight collider separation
         // and squeeze multiple dummies together until they appear to overlap.
-        body.setAcceleration(dx / dist * PULL_ACCEL, dy / dist * PULL_ACCEL);
+        // Counteract gravity while pulled so the sphere can lift grounded dummies,
+        // then apply attraction in both axes instead of letting gravity win vertically.
+        body.setAcceleration(dx / dist * PULL_ACCEL, dy / dist * PULL_ACCEL - GRAVITY);
         body.setMaxVelocity(PULL_SPEED, 900);
       }
 
