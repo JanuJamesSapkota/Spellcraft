@@ -230,6 +230,7 @@ class Arena extends Phaser.Scene {
     this.add.rectangle(ARENA_W - WALL / 2, FLOOR_Y / 2, WALL, FLOOR_Y, 0x888888);
 
     this.player = this.makeStickFigure(300, 0xffffff);
+    this.player.homeX = 300; // used if the AI defeats the player and they respawn
 
     // Arcade Physics now owns movement and gravity for the player and dummies.
     // Invisible physics zones sit behind the stick figures so the existing art
