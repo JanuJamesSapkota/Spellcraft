@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { classify } from './spells.js';
+import { createAIController, updateAIController, createBoltGesture } from './ai.js';
 
 const VIEW_W = 1280, VIEW_H = 720;
 const ARENA_W = 2400, FLOOR_Y = 620, WALL = 40;
@@ -237,6 +238,13 @@ class Arena extends Phaser.Scene {
     this.physics.world.gravity.y = GRAVITY;
     this.player.physicsZone = this.createPhysicsZone(300, FLOOR_Y - 48);
 
+    // A separate opponent is added alongside the original test dummies. Its
+    // controller lives in ai.js; this scene remains responsible for physics/art.
+    this.ai = this.makeStickFigure(1900, 0x62c9e8);
+    this.ai.homeX = 1900;
+    this.ai.physicsZone = this.createPhysicsZone(1900, FLOOR_Y - 48);
+    this.aiController = createAIController();
+
     // Grey dummies to test spells on. Their physics zones are independent of
     // the drawings, and homeX is now used only for respawning (not auto-return).
     this.dummies = [700, 1000, 1400].map((x) => {
@@ -248,13 +256,16 @@ class Arena extends Phaser.Scene {
       dummy.maxFallSpeed = 0;
       return dummy;
     });
-    for (const f of [this.player, ...this.dummies]) this.addHealthBar(f);
+    this.combatants = [this.player, this.ai, ...this.dummies];
+    for (const f of this.combatants) this.addHealthBar(f);
 
     // Solid Arcade colliders stop the player and living dummies passing through
     // one another. Dummy pairs also collide, so all figures share solid bodies.
     for (const dummy of this.dummies) {
       this.physics.add.collider(this.player.physicsZone, dummy.physicsZone);
+      this.physics.add.collider(this.ai.physicsZone, dummy.physicsZone);
     }
+    this.physics.add.collider(this.player.physicsZone, this.ai.physicsZone);
     for (let i = 0; i < this.dummies.length; i++) {
       for (let j = i + 1; j < this.dummies.length; j++) {
         this.physics.add.collider(this.dummies[i].physicsZone, this.dummies[j].physicsZone);
@@ -272,7 +283,8 @@ class Arena extends Phaser.Scene {
     this.projectiles = []; // bolts and fireballs
     this.spheres = [];
     this.stroke = null; // mouse points while drawing
-    this.casting = null; // spell that is charging up
+    this.casting = null; // player's spell that is charging up
+    this.aiCasting = null; // opponent has its own cast so both sides can act independently
     this.castBar = this.add.rectangle(0, 0, 50, 5, 0xef9f27).setOrigin(0, 0.5).setVisible(false);
     // setScrollFactor(0) keeps these fixed on screen when the camera moves
     this.strokeLine = this.add.graphics().setScrollFactor(0);
@@ -341,6 +353,9 @@ class Arena extends Phaser.Scene {
     if (figure === this.player && this.casting) {
       this.casting = null;
       this.message.setText('Interrupted!');
+    } else if (figure === this.ai && this.aiCasting) {
+      // Taking a hit interrupts the opponent's current spell as well.
+      this.aiCasting = null;
     }
     if (figure.hp === 0) {
       // A defeated dummy should stop colliding or moving until its respawn.
@@ -365,62 +380,79 @@ class Arena extends Phaser.Scene {
   }
 
   // begin charging a spell. You can't start another until it fires
-  startCast(shape, stroke) {
-    if (this.casting) return;
+  startCast(shape, stroke, caster = this.player, aim = null, pointsAreWorld = false) {
+    const currentCast = caster === this.player ? this.casting : this.aiCasting;
+    if (currentCast) return;
     if (!shape) {
-      this.message.setText('Not recognised');
+      if (caster === this.player) this.message.setText('Not recognised');
       return;
     }
-    // store world positions now, in case the camera moves while charging
-    const points = stroke.map((p) => ({ x: p.x + this.cameras.main.scrollX, y: p.y + this.cameras.main.scrollY }));
-    this.casting = { shape, points, time: 0, type: SPELL_TYPES[shape] };
-    this.message.setText('Casting...');
+    // Human strokes arrive in screen coordinates; AI-generated strokes are
+    // already world coordinates but still pass through the same classifier.
+    const points = pointsAreWorld
+      ? stroke.map((p) => ({ x: p.x, y: p.y }))
+      : stroke.map((p) => ({ x: p.x + this.cameras.main.scrollX, y: p.y + this.cameras.main.scrollY }));
+    const castState = { shape, points, time: 0, type: SPELL_TYPES[shape], caster, aim };
+    if (caster === this.player) {
+      this.casting = castState;
+      this.message.setText('Casting...');
+    } else {
+      this.aiCasting = castState;
+    }
   }
 
-  updateCast(dt) {
-    const c = this.casting;
+  updateCast(dt, caster = this.player) {
+    const c = caster === this.player ? this.casting : this.aiCasting;
     if (!c) {
-      this.castBar.setVisible(false);
+      if (caster === this.player) this.castBar.setVisible(false);
       return;
     }
     c.time += dt;
     const needed = CAST_TIME[c.shape];
     if (c.time >= needed) {
-      this.casting = null;
-      this.castBar.setVisible(false);
-      this.cast(c.shape, c.points);
+      if (caster === this.player) {
+        this.casting = null;
+        this.castBar.setVisible(false);
+      } else {
+        this.aiCasting = null;
+      }
+      this.cast(c.shape, c.points, caster, c.aim);
       return;
     }
-    this.castBar.setPosition(this.player.x - 25, this.player.y - 124).setVisible(true);
-    this.castBar.scaleX = c.time / needed;
+    if (caster === this.player) {
+      this.castBar.setPosition(this.player.x - 25, this.player.y - 124).setVisible(true);
+      this.castBar.scaleX = c.time / needed;
+    }
   }
 
   // Read the cursor in world coordinates so aiming stays correct while the camera scrolls.
-  getCursorDirection() {
+  getCursorDirection(caster = this.player) {
     const pointer = this.input.activePointer;
     const cursor = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    const originX = this.player.x;
-    const originY = this.player.y - 48;
+    const originX = caster.x;
+    const originY = caster.y - 48;
     const dx = cursor.x - originX;
     const dy = cursor.y - originY;
     const length = Math.hypot(dx, dy) || 1;
     return { x: dx / length, y: dy / length };
   }
 
-  cast(shape, stroke) {
-    // Projectile spells aim at the cursor when they actually fire. Field spells
-    // such as the spiral keep their own placement rules and ignore this direction.
-    const aim = SPELL_TYPES[shape] === 'projectile' ? this.getCursorDirection() : null;
+  cast(shape, stroke, caster = this.player, suppliedAim = null) {
+    // Player projectiles use the cursor; AI projectiles use the direction chosen
+    // by its controller. Both routes then share the exact same spell execution.
+    const aim = SPELL_TYPES[shape] === 'projectile'
+      ? (suppliedAim || this.getCursorDirection(caster))
+      : null;
     if (shape === 'line') {
-      this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20, aim);
+      this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20, aim, caster);
       this.projectiles[this.projectiles.length - 1].knockback = 'bolt';
       this.message.setText('Magic bolt!');
     } else if (shape === 'circle') {
-      this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED, DAMAGE.fireball, 26, aim);
+      this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED, DAMAGE.fireball, 26, aim, caster);
       this.projectiles[this.projectiles.length - 1].knockback = 'fireball';
       this.message.setText('Fireball!');
     } else if (shape === 'zigzag') {
-      this.lightning(aim);
+      this.lightning(aim, caster);
       this.message.setText('Lightning!');
     } else if (shape === 'spiral') {
       this.pullSphere(stroke);
@@ -429,11 +461,12 @@ class Arena extends Phaser.Scene {
   }
 
   // Launch a projectile along its captured cursor direction, not player facing.
-  shoot(thing, speed, damage, size, direction) {
+  shoot(thing, speed, damage, size, direction, owner = this.player) {
     thing.setPosition(
-      this.player.x + direction.x * 40,
-      this.player.y - 48 + direction.y * 40
+      owner.x + direction.x * 40,
+      owner.y - 48 + direction.y * 40
     );
+    thing.owner = owner;
     thing.vx = direction.x * speed;
     thing.vy = direction.y * speed;
     thing.rotation = Math.atan2(direction.y, direction.x);
@@ -445,9 +478,9 @@ class Arena extends Phaser.Scene {
   }
 
   // Lightning is a fast directional strike along the cursor's aim ray.
-  lightning(direction) {
-    const startX = this.player.x + direction.x * 30;
-    const startY = this.player.y - 48 + direction.y * 30;
+  lightning(direction, caster = this.player) {
+    const startX = caster.x + direction.x * 30;
+    const startY = caster.y - 48 + direction.y * 30;
     // Clip a downward strike where it meets the floor. The same shortened
     // distance is used for drawing and hit detection, so Lightning cannot
     // visually or mechanically continue through the arena ground.
@@ -471,8 +504,8 @@ class Arena extends Phaser.Scene {
     g.strokePath();
 
     // Damage dummies only along the floor-clipped line segment.
-    for (const d of this.dummies) {
-      if (d.hp <= 0) continue;
+    for (const d of this.combatants) {
+      if (d === caster || d.hp <= 0) continue;
       const targetX = d.physicsZone.x;
       const targetY = d.physicsZone.y;
       const relX = targetX - startX;
@@ -583,7 +616,8 @@ class Arena extends Phaser.Scene {
     this.syncFigureToPhysics(p);
     for (const d of this.dummies) this.syncFigureToPhysics(d);
 
-    this.updateCast(dt);
+    this.updateCast(dt, this.player);
+    this.updateCast(dt, this.ai);
 
     // Cursor-aimed projectiles travel on both axes and are removed outside the arena.
     for (const thing of this.projectiles) {
@@ -592,8 +626,8 @@ class Arena extends Phaser.Scene {
     }
     this.projectiles = this.projectiles.filter((thing) => {
       // Check distance to each dummy's body centre so diagonal shots hit reliably.
-      const hit = this.dummies.find((d) => d.hp > 0 &&
-        Math.hypot(thing.x - d.physicsZone.x, thing.y - d.physicsZone.y) < thing.size + 55);
+      const hit = this.combatants.find((figure) => figure !== thing.owner && figure.hp > 0 &&
+        Math.hypot(thing.x - figure.physicsZone.x, thing.y - figure.physicsZone.y) < thing.size + 55);
       if (hit) {
         this.damage(hit, thing.damage);
         if (thing.knockback === 'fireball') {
@@ -626,6 +660,35 @@ class Arena extends Phaser.Scene {
       return s.timeLeft > 0;
     });
     this.moveDummies();
+
+    // Run the rule-based opponent after physics positions have been synchronised.
+    // Its decisions are independent of rendering and can later be replaced by a
+    // trained policy without changing how the Arena executes movement or spells.
+    const aiBody = this.ai.physicsZone.body;
+    if (this.ai.hp > 0 && aiBody.enable) {
+      const decision = updateAIController(this.aiController, {
+        x: this.ai.physicsZone.x,
+        y: this.ai.physicsZone.y,
+        playerX: this.player.physicsZone.x,
+        playerY: this.player.physicsZone.y,
+        grounded: aiBody.blocked.down || aiBody.touching.down,
+        casting: Boolean(this.aiCasting)
+      }, dt);
+      aiBody.setVelocityX(decision.move * SPEED * 0.78);
+      if (decision.jump) aiBody.setVelocityY(-JUMP * 0.9);
+      this.syncFigureToPhysics(this.ai);
+
+      if (decision.attack && !this.aiCasting) {
+        // The generated straight gesture is classified like a human drawing;
+        // the AI does not directly request a Magic Bolt from the spell system.
+        const gesture = createBoltGesture(
+          this.ai.x,
+          this.ai.y - 48,
+          decision.aim
+        );
+        this.startCast(classify(gesture), gesture, this.ai, decision.aim, true);
+      }
+    }
   }
 }
 
