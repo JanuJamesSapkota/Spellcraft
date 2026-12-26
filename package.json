@@ -1,0 +1,25 @@
+{
+  "name": "spellcraft",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+"scripts": {
+  "dev": "vite"
+},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JanuJamesSapkota/spellcraft.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/JanuJamesSapkota/spellcraft/issues"
+  },
+  "homepage": "https://github.com/JanuJamesSapkota/spellcraft#readme",
+  "dependencies": {
+    "phaser": "^4.3.0",
+    "vite": "^8.4.6"
+  }
+}
