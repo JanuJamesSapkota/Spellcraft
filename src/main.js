@@ -12,6 +12,10 @@ const MAX_HP = 100, RESPAWN_MS = 2000;
 // and a marginally lower arc, while keeping the hit feeling impactful.
 const KNOCKBACK = 450; // horizontal launch speed from a fireball hit
 const KNOCKUP = 600; // upward launch speed; negative y is upwards
+// A landing only hurts when a figure hits the floor with enough downward speed.
+const FALL_DAMAGE_THRESHOLD = 550; // minimum downward speed (px/s) before landing hurts
+const FALL_DAMAGE_SCALE = 0.04; // damage per px/s above the threshold
+const MAX_FALL_DAMAGE = 40; // keep even extreme falls from instantly defeating a full-health figure
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
 const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to balance
 const CAST_TIME = { line: 0, zigzag: 0.2, spiral: 0.5, circle: 0.8 }; // seconds
@@ -38,6 +42,9 @@ class Arena extends Phaser.Scene {
       const dummy = this.makeStickFigure(x, 0x888888);
       dummy.homeX = x;
       dummy.physicsZone = this.createPhysicsZone(x, FLOOR_Y - 48);
+      // Track the strongest downward speed during each fall for landing damage.
+      dummy.wasGrounded = true;
+      dummy.maxFallSpeed = 0;
       return dummy;
     });
     for (const f of [this.player, ...this.dummies]) this.addHealthBar(f);
@@ -133,6 +140,9 @@ class Arena extends Phaser.Scene {
         figure.physicsZone.body.reset(figure.homeX, FLOOR_Y - 48);
         figure.physicsZone.body.setVelocity(0, 0);
         figure.physicsZone.body.setAcceleration(0, 0);
+        // A respawn starts safely on the floor, not carrying a previous fall.
+        figure.wasGrounded = true;
+        figure.maxFallSpeed = 0;
         figure.physicsZone.body.setEnable(true);
         this.syncFigureToPhysics(figure);
         figure.setVisible(true);
@@ -249,9 +259,28 @@ class Arena extends Phaser.Scene {
         body.setVelocity(dx / dist * PULL_SPEED, dy / dist * PULL_SPEED);
       }
 
-      // Arcade gravity handles the full airborne arc. Only add horizontal drag
-      // while grounded, so a fireball keeps its momentum through the flight.
-      body.setDragX(!pulled && body.blocked.down ? DUMMY_GROUND_DRAG : 0);
+      // Arcade gravity handles the full airborne arc. Record the fastest descent
+      // so we can calculate impact damage when the body next touches the floor.
+      const grounded = body.blocked.down || body.touching.down;
+      if (!grounded) {
+        d.maxFallSpeed = Math.max(d.maxFallSpeed, body.velocity.y);
+      } else if (!d.wasGrounded) {
+        const impactSpeed = d.maxFallSpeed;
+        if (impactSpeed > FALL_DAMAGE_THRESHOLD) {
+          const impactDamage = Math.min(
+            MAX_FALL_DAMAGE,
+            Math.ceil((impactSpeed - FALL_DAMAGE_THRESHOLD) * FALL_DAMAGE_SCALE)
+          );
+          // Landing damage uses the same health/respawn path as spell damage.
+          this.damage(d, impactDamage);
+        }
+        d.maxFallSpeed = 0;
+      }
+      d.wasGrounded = grounded;
+
+      // Only add horizontal drag while grounded, so a fireball keeps its
+      // momentum through the flight and slows naturally after landing.
+      body.setDragX(!pulled && grounded ? DUMMY_GROUND_DRAG : 0);
       this.syncFigureToPhysics(d);
     }
   }
