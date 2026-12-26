@@ -130,8 +130,7 @@ class Home extends Phaser.Scene {
     });
   }
 
-  // The Play menu is a lightweight modal. Its choices are visible now,
-  // while the actual AI and online game modes will be implemented later.
+  // The Play menu launches the local AI mode; online play remains a placeholder.
   showPlayPopup() {
     if (this.playPopup) this.playPopup.destroy(true);
 
