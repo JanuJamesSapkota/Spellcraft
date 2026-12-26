@@ -49,6 +49,17 @@ class Arena extends Phaser.Scene {
     });
     for (const f of [this.player, ...this.dummies]) this.addHealthBar(f);
 
+    // Solid Arcade colliders stop the player and living dummies passing through
+    // one another. Dummy pairs also collide, so all figures share solid bodies.
+    for (const dummy of this.dummies) {
+      this.physics.add.collider(this.player.physicsZone, dummy.physicsZone);
+    }
+    for (let i = 0; i < this.dummies.length; i++) {
+      for (let j = i + 1; j < this.dummies.length; j++) {
+        this.physics.add.collider(this.dummies[i].physicsZone, this.dummies[j].physicsZone);
+      }
+    }
+
     this.keys = this.input.keyboard.addKeys('W,A,D');
     this.cameras.main.setBounds(0, 0, ARENA_W, VIEW_H);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
