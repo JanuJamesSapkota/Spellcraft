@@ -622,6 +622,9 @@ class Arena extends Phaser.Scene {
   // This includes the AI opponent in versus mode, not just practice dummies.
   // No home-seeking is applied: once launched, fighters stay where physics leaves them.
   moveAffectedCombatants() {
+    // Record who is currently under spell control so the AI movement controller
+    // cannot overwrite the black hole's velocity later in the same update.
+    this.pulledCombatants = new Set();
     for (const d of this.combatants) {
       if (d === this.player) continue;
       const body = d.physicsZone.body;
@@ -635,6 +638,7 @@ class Arena extends Phaser.Scene {
         if (dist <= 0 || dist > PULL_RANGE) continue;
 
         pulled = true;
+        this.pulledCombatants.add(d);
         // Apply a gradual force instead of resetting velocity every frame.
         // Repeatedly forcing velocity toward the sphere can fight collider separation
         // and squeeze multiple dummies together until they appear to overlap.
@@ -768,8 +772,12 @@ class Arena extends Phaser.Scene {
         grounded: aiBody.blocked.down || aiBody.touching.down,
         casting: Boolean(this.aiCasting)
       }, dt);
-      aiBody.setVelocityX(decision.move * SPEED * 0.78);
-      if (decision.jump) aiBody.setVelocityY(-JUMP * 0.9);
+      // Do not let normal AI movement overwrite the pull force. The black hole
+      // temporarily owns both axes while the opponent is inside its attraction.
+      if (!this.pulledCombatants?.has(this.ai)) {
+        aiBody.setVelocityX(decision.move * SPEED * 0.78);
+        if (decision.jump) aiBody.setVelocityY(-JUMP * 0.9);
+      }
       this.syncFigureToPhysics(this.ai);
 
       if (decision.attack && !this.aiCasting) {
