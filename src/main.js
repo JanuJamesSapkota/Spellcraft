@@ -257,9 +257,9 @@ class Arena extends Phaser.Scene {
     this.ai.setVisible(this.aiEnabled);
     if (!this.aiEnabled) this.ai.physicsZone.body.setEnable(false);
 
-    // Grey dummies to test spells on. Their physics zones are independent of
-    // the drawings, and homeX is now used only for respawning (not auto-return).
-    this.dummies = [700, 1000, 1400].map((x) => {
+    // Keep the grey practice dummies in Dummy Testing only; AI matches are
+    // strictly one player versus one opponent.
+    this.dummies = (this.aiEnabled ? [] : [700, 1000, 1400]).map((x) => {
       const dummy = this.makeStickFigure(x, 0x888888);
       dummy.homeX = x;
       dummy.physicsZone = this.createPhysicsZone(x, FLOOR_Y - 48);
@@ -369,7 +369,14 @@ class Arena extends Phaser.Scene {
       this.aiCasting = null;
     }
     if (figure.hp === 0) {
-      // A defeated dummy should stop colliding or moving until its respawn.
+      // In a versus-AI match, either fighter's defeat ends the round immediately.
+      // Practice dummies in Dummy Testing keep their existing timed respawn.
+      if (this.aiEnabled && (figure === this.player || figure === this.ai)) {
+        this.showEndScreen(figure === this.player ? 'DEFEAT' : 'VICTORY');
+        return;
+      }
+
+      // A defeated practice dummy should stop colliding or moving until respawn.
       if (figure.physicsZone) figure.physicsZone.body.setEnable(false);
       figure.setVisible(false);
       this.time.delayedCall(RESPAWN_MS, () => {
@@ -388,6 +395,67 @@ class Arena extends Phaser.Scene {
         figure.setVisible(true);
       });
     }
+  }
+
+  // Freeze the match and show its result. The overlay uses screen coordinates,
+  // so it stays centred even while the arena camera follows the player.
+  showEndScreen(result) {
+    if (this.gameOver) return;
+    this.gameOver = true;
+    this.casting = null;
+    this.aiCasting = null;
+    this.stroke = null;
+    this.castBar.setVisible(false);
+
+    // Stop both fighters and prevent any further physics movement during the result screen.
+    for (const fighter of [this.player, this.ai]) {
+      if (fighter.physicsZone?.body) {
+        fighter.physicsZone.body.setVelocity(0, 0);
+        fighter.physicsZone.body.setAcceleration(0, 0);
+        fighter.physicsZone.body.setEnable(false);
+      }
+    }
+
+    this.endScreen = this.add.container(0, 0).setDepth(1000).setScrollFactor(0);
+    const shade = this.add.rectangle(
+      VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, 0x080a10, 0.78
+    ).setInteractive();
+    const panel = this.add.rectangle(
+      VIEW_W / 2, VIEW_H / 2, 540, 350, 0x292e39, 1
+    ).setStrokeStyle(2, result === 'VICTORY' ? 0x70c9a0 : 0x9a7185, 0.95);
+    const heading = this.add.text(VIEW_W / 2, 255, result, {
+      fontFamily: 'Georgia, Times New Roman, serif',
+      fontSize: '52px',
+      fontStyle: 'bold',
+      color: result === 'VICTORY' ? '#9be7bd' : '#f0a4a4',
+      shadow: { offsetX: 0, offsetY: 0, color: result === 'VICTORY' ? '#398d69' : '#9b4545', blur: 18, fill: true }
+    }).setOrigin(0.5);
+
+    const makeEndButton = (y, label, action) => {
+      const button = this.add.rectangle(VIEW_W / 2, y, 340, 58, 0x454b59, 1)
+        .setStrokeStyle(1, 0x777f91, 0.9)
+        .setInteractive({ useHandCursor: true });
+      const text = this.add.text(VIEW_W / 2, y, label, {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '20px',
+        fontStyle: 'bold',
+        color: '#f0f1f5'
+      }).setOrigin(0.5);
+      button.on('pointerover', () => {
+        button.setFillStyle(0x596174, 1);
+        text.setColor('#ffffff');
+      });
+      button.on('pointerout', () => {
+        button.setFillStyle(0x454b59, 1);
+        text.setColor('#f0f1f5');
+      });
+      button.on('pointerdown', action);
+      this.endScreen.add([button, text]);
+    };
+
+    this.endScreen.add([shade, panel, heading]);
+    makeEndButton(390, 'PLAY AGAIN', () => this.scene.restart({ mode: 'ai' }));
+    makeEndButton(465, 'BACK TO MAIN MENU', () => this.scene.start('Home'));
   }
 
   // begin charging a spell. You can't start another until it fires
@@ -608,6 +676,9 @@ class Arena extends Phaser.Scene {
   }
 
   update(time, delta) {
+    // The result overlay owns input once a match has ended.
+    if (this.gameOver) return;
+
     // Keep a simple route back to the menu while testing spells.
     if (Phaser.Input.Keyboard.JustDown(this.escapeKey)) {
       this.scene.start('Home');
