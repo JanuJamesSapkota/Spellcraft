@@ -5,6 +5,7 @@ const VIEW_W = 1280, VIEW_H = 720;
 const ARENA_W = 2400, FLOOR_Y = 620, WALL = 40;
 const SPEED = 350, JUMP = 700, GRAVITY = 1800;
 const BOLT_SPEED = 900, FIREBALL_SPEED = 250;
+const BOLT_KNOCKBACK = 140; // deliberately light push from a Magic Bolt hit
 const LIGHTNING_RANGE = 600;
 const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
 const PULL_ACCEL = 1000; // gradual steering force; avoids overwriting collision response
@@ -213,10 +214,11 @@ class Arena extends Phaser.Scene {
     const aim = SPELL_TYPES[shape] === 'projectile' ? this.getCursorDirection() : null;
     if (shape === 'line') {
       this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20, aim);
+      this.projectiles[this.projectiles.length - 1].knockback = 'bolt';
       this.message.setText('Magic bolt!');
     } else if (shape === 'circle') {
       this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED, DAMAGE.fireball, 26, aim);
-      this.projectiles[this.projectiles.length - 1].knockback = true;
+      this.projectiles[this.projectiles.length - 1].knockback = 'fireball';
       this.message.setText('Fireball!');
     } else if (shape === 'zigzag') {
       this.lightning(aim);
@@ -239,6 +241,7 @@ class Arena extends Phaser.Scene {
     thing.damage = damage;
     thing.size = size; // collision radius used when checking the target
     thing.directionX = direction.x; // also used for directional knockback
+    thing.directionY = direction.y;
     this.projectiles.push(thing);
   }
 
@@ -384,11 +387,17 @@ class Arena extends Phaser.Scene {
         Math.hypot(thing.x - d.physicsZone.x, thing.y - d.physicsZone.y) < thing.size + 55);
       if (hit) {
         this.damage(hit, thing.damage);
-        if (thing.knockback) {
+        if (thing.knockback === 'fireball') {
           // Fireball knockback follows the shot direction, with an added upward launch.
           hit.physicsZone.body.setVelocity(
             thing.directionX * KNOCKBACK,
             thing.vy < 0 ? thing.vy * 0.35 - KNOCKUP : -KNOCKUP
+          );
+        } else if (thing.knockback === 'bolt') {
+          // Magic Bolt gives only a small directional nudge, unlike the heavy Fireball launch.
+          hit.physicsZone.body.setVelocity(
+            thing.directionX * BOLT_KNOCKBACK,
+            thing.directionY * BOLT_KNOCKBACK
           );
         }
       }
