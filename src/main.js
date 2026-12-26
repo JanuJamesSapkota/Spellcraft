@@ -8,6 +8,7 @@ const BOLT_SPEED = 900, FIREBALL_SPEED = 250;
 const LIGHTNING_RANGE = 600;
 const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
 const MAX_HP = 100, RESPAWN_MS = 2000;
+const KNOCKBACK = 500; // starting push speed for a fireball hit
 const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to balance
 const CAST_TIME = { line: 0, zigzag: 0.2, spiral: 0.5, circle: 0.8 }; // seconds
 
@@ -139,6 +140,7 @@ class Arena extends Phaser.Scene {
       this.message.setText('Magic bolt!');
     } else if (shape === 'circle') {
       this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED, DAMAGE.fireball, 26);
+      this.projectiles[this.projectiles.length - 1].knockback = true;
       this.message.setText('Fireball!');
     } else if (shape === 'zigzag') {
       this.lightning();
@@ -194,6 +196,12 @@ class Arena extends Phaser.Scene {
   // pulls the dummies (never the player), then they drift home
   moveDummies(dt) {
     for (const d of this.dummies) {
+      // knockback slides the figure, and the slide slows down
+      if (d.kbVx) {
+        d.x = Phaser.Math.Clamp(d.x + d.kbVx * dt, WALL + 22, ARENA_W - WALL - 22);
+        d.kbVx *= Math.exp(-6 * dt);
+        if (Math.abs(d.kbVx) < 5) d.kbVx = 0;
+      }
       let pulled = false;
       for (const s of this.spheres) {
         const dx = s.x - d.x, dy = s.y - (d.y - 48);
@@ -237,7 +245,10 @@ class Arena extends Phaser.Scene {
       const hit = this.dummies.find((d) => d.hp > 0 &&
         Math.abs(thing.x - d.x) < thing.size + 18 &&
         thing.y > d.y - 96 - thing.size && thing.y < d.y + thing.size);
-      if (hit) this.damage(hit, thing.damage);
+      if (hit) {
+        this.damage(hit, thing.damage);
+        if (thing.knockback) hit.kbVx = Math.sign(thing.vx) * KNOCKBACK;
+      }
       const alive = !hit && thing.x > WALL && thing.x < ARENA_W - WALL;
       if (!alive) thing.destroy();
       return alive;
