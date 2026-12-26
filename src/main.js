@@ -7,6 +7,7 @@ const SPEED = 350, JUMP = 700, GRAVITY = 1800;
 const BOLT_SPEED = 900, FIREBALL_SPEED = 250;
 const LIGHTNING_RANGE = 600;
 const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
+const PULL_ACCEL = 1000; // gradual steering force; avoids overwriting collision response
 const MAX_HP = 100, RESPAWN_MS = 2000;
 // Slightly softer Fireball launch after playtesting: shorter forward travel
 // and a marginally lower arc, while keeping the hit feeling impactful.
@@ -266,8 +267,11 @@ class Arena extends Phaser.Scene {
         if (dist <= 0 || dist > PULL_RANGE) continue;
 
         pulled = true;
-        // The pull sphere steers the physics body rather than teleporting the art.
-        body.setVelocity(dx / dist * PULL_SPEED, dy / dist * PULL_SPEED);
+        // Apply a gradual force instead of resetting velocity every frame.
+        // Repeatedly forcing velocity toward the sphere can fight collider separation
+        // and squeeze multiple dummies together until they appear to overlap.
+        body.setAcceleration(dx / dist * PULL_ACCEL, dy / dist * PULL_ACCEL);
+        body.setMaxVelocity(PULL_SPEED, 900);
       }
 
       // Arcade gravity handles the full airborne arc. Record the fastest descent
@@ -288,6 +292,13 @@ class Arena extends Phaser.Scene {
         d.maxFallSpeed = 0;
       }
       d.wasGrounded = grounded;
+
+      // Remove pull force and its speed cap as soon as the dummy leaves the
+      // sphere, restoring normal gravity/knockback physics and collision response.
+      if (!pulled) {
+        body.setAcceleration(0, 0);
+        body.setMaxVelocity(10000, 10000);
+      }
 
       // Only add horizontal drag while grounded, so a fireball keeps its
       // momentum through the flight and slows naturally after landing.
