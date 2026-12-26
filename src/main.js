@@ -8,8 +8,10 @@ const BOLT_SPEED = 900, FIREBALL_SPEED = 250;
 const LIGHTNING_RANGE = 600;
 const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
 const MAX_HP = 100, RESPAWN_MS = 2000;
-const KNOCKBACK = 500; // horizontal launch speed from a fireball hit
-const KNOCKUP = 650; // upward launch speed; negative y is upwards
+// Slightly softer Fireball launch after playtesting: shorter forward travel
+// and a marginally lower arc, while keeping the hit feeling impactful.
+const KNOCKBACK = 450; // horizontal launch speed from a fireball hit
+const KNOCKUP = 600; // upward launch speed; negative y is upwards
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
 const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to balance
 const CAST_TIME = { line: 0, zigzag: 0.2, spiral: 0.5, circle: 0.8 }; // seconds
