@@ -10,6 +10,7 @@ const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
 const MAX_HP = 100, RESPAWN_MS = 2000;
 const KNOCKBACK = 500; // horizontal launch speed from a fireball hit
 const KNOCKUP = 650; // upward launch speed; negative y is upwards
+const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
 const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to balance
 const CAST_TIME = { line: 0, zigzag: 0.2, spiral: 0.5, circle: 0.8 }; // seconds
 
@@ -22,13 +23,21 @@ class Arena extends Phaser.Scene {
 
     this.player = this.makeStickFigure(300, 0xffffff);
 
-    // grey dummies to test spells on
+    // Arcade Physics now owns movement and gravity for the player and dummies.
+    // Invisible physics zones sit behind the stick figures so the existing art
+    // and health bars can stay unchanged while bodies handle real velocity.
+    this.physics.world.setBounds(WALL, 0, ARENA_W - WALL * 2, FLOOR_Y);
+    this.physics.world.gravity.y = GRAVITY;
+    this.player.physicsZone = this.createPhysicsZone(300, FLOOR_Y - 48);
+
+    // Grey dummies to test spells on. Their physics zones are independent of
+    // the drawings, and homeX is now used only for respawning (not auto-return).
     this.dummies = [700, 1000, 1400].map((x) => {
       const dummy = this.makeStickFigure(x, 0x888888);
       dummy.homeX = x;
+      dummy.physicsZone = this.createPhysicsZone(x, FLOOR_Y - 48);
       return dummy;
     });
-    this.vy = 0;
     for (const f of [this.player, ...this.dummies]) this.addHealthBar(f);
 
     this.keys = this.input.keyboard.addKeys('W,A,D');
@@ -65,8 +74,23 @@ class Arena extends Phaser.Scene {
     this.input.on('pointerupoutside', finish);
   }
 
-  // a stick figure (0,0 is between the feet)
-  makeStickFigure(x, colour) {
+  // Create an invisible Arcade body. Its centre is 48px above the figure's feet,
+  // matching the 96px-tall collision box used for both the player and dummies.
+  createPhysicsZone(x, centreY) {
+    const zone = this.add.zone(x, centreY).setSize(44, 96);
+    this.physics.add.existing(zone);
+    zone.body.setSize(44, 96);
+    zone.body.setCollideWorldBounds(true);
+    zone.body.setBounce(0);
+    return zone;
+  }
+
+  // Keep the visible stick figure aligned with its invisible physics body.
+  syncFigureToPhysics(figure) {
+    figure.setPosition(figure.physicsZone.x, figure.physicsZone.y + 48);
+  }
+
+  // a stick figure (0,0 is between the feet)\n  makeStickFigure(x, colour) {
     const g = this.add.graphics();
     g.lineStyle(6, colour);
     g.strokeCircle(0, -80, 16);
@@ -95,13 +119,20 @@ class Arena extends Phaser.Scene {
       this.message.setText('Interrupted!');
     }
     if (figure.hp === 0) {
+      // A defeated dummy should stop colliding or moving until its respawn.
+      if (figure.physicsZone) figure.physicsZone.body.setEnable(false);
       figure.setVisible(false);
       this.time.delayedCall(RESPAWN_MS, () => {
         figure.hp = MAX_HP;
         figure.bar.scaleX = 1;
-        figure.kbVx = 0;
-        figure.kbVy = 0;
-        figure.setPosition(figure.homeX, FLOOR_Y).setVisible(true);
+        // Reset the Arcade body as well as the art when the dummy respawns.
+        figure.physicsZone.setPosition(figure.homeX, FLOOR_Y - 48);
+        figure.physicsZone.body.reset(figure.homeX, FLOOR_Y - 48);
+        figure.physicsZone.body.setVelocity(0, 0);
+        figure.physicsZone.body.setAcceleration(0, 0);
+        figure.physicsZone.body.setEnable(true);
+        this.syncFigureToPhysics(figure);
+        figure.setVisible(true);
       });
     }
   }
@@ -196,56 +227,46 @@ class Arena extends Phaser.Scene {
     this.spheres.push(sphere);
   }
 
-  // pulls the dummies (never the player), then they drift home
-  moveDummies(dt) {
+  // Pull dummies using Arcade velocity, then sync their visible figures.
+  // No home-seeking is applied: once launched, they stay where physics leaves them.
+  moveDummies() {
     for (const d of this.dummies) {
-      // Fireball knockback launches the dummy sideways and upwards.
-      if (d.kbVx || d.kbVy) {
-        d.x = Phaser.Math.Clamp(d.x + (d.kbVx || 0) * dt, WALL + 22, ARENA_W - WALL - 22);
-        d.kbVx = (d.kbVx || 0) * Math.exp(-6 * dt);
-        if (Math.abs(d.kbVx) < 5) d.kbVx = 0;
+      const body = d.physicsZone.body;
+      if (!body.enable || d.hp <= 0) continue;
 
-        d.kbVy = (d.kbVy || 0) + GRAVITY * dt;
-        d.y += d.kbVy * dt;
-        if (d.y >= FLOOR_Y) {
-          d.y = FLOOR_Y;
-          d.kbVy = 0;
-        }
-      }
-      const airborne = d.y < FLOOR_Y || d.kbVy !== 0;
       let pulled = false;
       for (const s of this.spheres) {
-        const dx = s.x - d.x, dy = s.y - (d.y - 48);
+        const dx = s.x - d.physicsZone.x;
+        const dy = s.y - d.physicsZone.y;
         const dist = Math.hypot(dx, dy);
-        if (dist > PULL_RANGE) continue;
+        if (dist <= 0 || dist > PULL_RANGE) continue;
+
         pulled = true;
-        const step = Math.min(PULL_SPEED * dt, dist);
-        if (dist > 0) {
-          d.x += dx / dist * step;
-          d.y = Math.min(FLOOR_Y, d.y + dy / dist * step);
-        }
+        // The pull sphere steers the physics body rather than teleporting the art.
+        body.setVelocity(dx / dist * PULL_SPEED, dy / dist * PULL_SPEED);
       }
-      if (!pulled && !airborne) {
-        d.x += (d.homeX - d.x) * Math.min(1, 2 * dt);
-        d.y += (FLOOR_Y - d.y) * Math.min(1, 5 * dt);
-      }
+
+      // Arcade gravity handles the full airborne arc. Only add horizontal drag
+      // while grounded, so a fireball keeps its momentum through the flight.
+      body.setDragX(!pulled && body.blocked.down ? DUMMY_GROUND_DRAG : 0);
+      this.syncFigureToPhysics(d);
     }
   }
 
   update(time, delta) {
     const dt = Math.min(delta, 50) / 1000;
     const p = this.player;
+    const playerBody = p.physicsZone.body;
     const dir = this.keys.D.isDown - this.keys.A.isDown;
     if (dir !== 0) this.facing = dir;
-    p.x = Phaser.Math.Clamp(p.x + dir * SPEED * dt, WALL + 22, ARENA_W - WALL - 22);
 
-    if (this.keys.W.isDown && p.y >= FLOOR_Y) this.vy = -JUMP;
-    this.vy += GRAVITY * dt;
-    p.y += this.vy * dt;
-    if (p.y >= FLOOR_Y) {
-      p.y = FLOOR_Y;
-      this.vy = 0;
+    // Player movement and jumping now use the same Arcade gravity as the dummies.
+    playerBody.setVelocityX(dir * SPEED);
+    if (this.keys.W.isDown && playerBody.blocked.down) {
+      playerBody.setVelocityY(-JUMP);
     }
+    this.syncFigureToPhysics(p);
+    for (const d of this.dummies) this.syncFigureToPhysics(d);
 
     this.updateCast(dt);
 
@@ -259,8 +280,9 @@ class Arena extends Phaser.Scene {
       if (hit) {
         this.damage(hit, thing.damage);
         if (thing.knockback) {
-          hit.kbVx = Math.sign(thing.vx) * KNOCKBACK;
-          hit.kbVy = -KNOCKUP;
+          // Apply an actual Arcade impulse: gravity now curves the launch and
+          // the dummy keeps horizontal momentum until ground friction slows it.
+          hit.physicsZone.body.setVelocity(Math.sign(thing.vx) * KNOCKBACK, -KNOCKUP);
         }
       }
       const alive = !hit && thing.x > WALL && thing.x < ARENA_W - WALL;
@@ -274,7 +296,7 @@ class Arena extends Phaser.Scene {
       if (s.timeLeft <= 0) s.destroy();
       return s.timeLeft > 0;
     });
-    this.moveDummies(dt);
+    this.moveDummies();
   }
 }
 
@@ -284,5 +306,10 @@ new Phaser.Game({
   height: VIEW_H,
   backgroundColor: '#222222',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  // Arcade Physics is built into Phaser 4; no Matter.js dependency is needed.
+  physics: {
+    default: 'arcade',
+    arcade: { debug: false }
+  },
   scene: Arena
 });
