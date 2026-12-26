@@ -7,6 +7,8 @@ const SPEED = 350, JUMP = 700, GRAVITY = 1800;
 const BOLT_SPEED = 900, FIREBALL_SPEED = 250;
 const LIGHTNING_RANGE = 600;
 const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
+const MAX_HP = 100, RESPAWN_MS = 2000;
+const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to balance
 
 class Arena extends Phaser.Scene {
   create() {
@@ -24,6 +26,7 @@ class Arena extends Phaser.Scene {
       return dummy;
     });
     this.vy = 0;
+    for (const f of [this.player, ...this.dummies]) this.addHealthBar(f);
 
     this.keys = this.input.keyboard.addKeys('W,A,D');
     this.cameras.main.setBounds(0, 0, ARENA_W, VIEW_H);
@@ -69,12 +72,34 @@ class Arena extends Phaser.Scene {
     return this.add.container(x, FLOOR_Y, [g]);
   }
 
+  // a red bar with a green bar on top, above the head
+  addHealthBar(figure) {
+    const back = this.add.rectangle(0, -112, 50, 7, 0x883333);
+    figure.bar = this.add.rectangle(-25, -112, 50, 7, 0x44cc55).setOrigin(0, 0.5);
+    figure.add([back, figure.bar]);
+    figure.hp = MAX_HP;
+  }
+
+  damage(figure, amount) {
+    if (figure.hp <= 0) return;
+    figure.hp = Math.max(0, figure.hp - amount);
+    figure.bar.scaleX = figure.hp / MAX_HP;
+    if (figure.hp === 0) {
+      figure.setVisible(false);
+      this.time.delayedCall(RESPAWN_MS, () => {
+        figure.hp = MAX_HP;
+        figure.bar.scaleX = 1;
+        figure.setPosition(figure.homeX, FLOOR_Y).setVisible(true);
+      });
+    }
+  }
+
   cast(shape, stroke) {
     if (shape === 'line') {
-      this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED);
+      this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20);
       this.message.setText('Magic bolt!');
     } else if (shape === 'circle') {
-      this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED);
+      this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED, DAMAGE.fireball, 26);
       this.message.setText('Fireball!');
     } else if (shape === 'zigzag') {
       this.lightning();
@@ -88,9 +113,11 @@ class Arena extends Phaser.Scene {
   }
 
   // send a bolt or fireball the way the player is facing
-  shoot(thing, speed) {
+  shoot(thing, speed, damage, size) {
     thing.setPosition(this.player.x + this.facing * 40, this.player.y - 48);
     thing.vx = this.facing * speed;
+    thing.damage = damage;
+    thing.size = size; // half its width, used for hits
     this.projectiles.push(thing);
   }
 
@@ -107,6 +134,14 @@ class Arena extends Phaser.Scene {
       g.lineTo(x, y + (i % 2 ? -25 : 25));
     }
     g.strokePath();
+
+    // hit every dummy in front of you, within range and at the same height
+    for (const d of this.dummies) {
+      const ahead = (d.x - this.player.x) * this.facing;
+      if (ahead > 0 && ahead < LIGHTNING_RANGE + 30 && Math.abs(d.y - this.player.y) < 96) {
+        this.damage(d, DAMAGE.lightning);
+      }
+    }
     this.tweens.add({ targets: g, alpha: 0, duration: 400, onComplete: () => g.destroy() });
   }
 
@@ -160,9 +195,14 @@ class Arena extends Phaser.Scene {
     // move bolts and fireballs, remove them when they reach a wall
     for (const thing of this.projectiles) thing.x += thing.vx * dt;
     this.projectiles = this.projectiles.filter((thing) => {
-      const inside = thing.x > WALL && thing.x < ARENA_W - WALL;
-      if (!inside) thing.destroy();
-      return inside;
+      // first living dummy it is touching
+      const hit = this.dummies.find((d) => d.hp > 0 &&
+        Math.abs(thing.x - d.x) < thing.size + 18 &&
+        thing.y > d.y - 96 - thing.size && thing.y < d.y + thing.size);
+      if (hit) this.damage(hit, thing.damage);
+      const alive = !hit && thing.x > WALL && thing.x < ARENA_W - WALL;
+      if (!alive) thing.destroy();
+      return alive;
     });
 
     // count down spheres, remove them after 3 seconds
