@@ -392,8 +392,11 @@ class Arena extends Phaser.Scene {
           );
         }
       }
-      const alive = !hit && thing.x > WALL && thing.x < ARENA_W - WALL &&
-        thing.y > -thing.size && thing.y < FLOOR_Y + thing.size;
+      // The floor surface is at FLOOR_Y; remove a projectile as soon as
+      // its lower edge reaches it, rather than letting it pass through the floor.
+      const hitsGround = thing.y + thing.size >= FLOOR_Y;
+      const alive = !hit && !hitsGround && thing.x > WALL && thing.x < ARENA_W - WALL &&
+        thing.y > -thing.size;
       if (!alive) thing.destroy();
       return alive;
     });
