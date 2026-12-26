@@ -19,6 +19,8 @@ const FALL_DAMAGE_SCALE = 0.04; // damage per px/s above the threshold
 const MAX_FALL_DAMAGE = 40; // keep even extreme falls from instantly defeating a full-health figure
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
 const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to balance
+// Spell categories make aiming behaviour explicit and easy to extend later.
+const SPELL_TYPES = { line: 'projectile', circle: 'projectile', zigzag: 'projectile', spiral: 'field' };
 const CAST_TIME = { line: 0, zigzag: 0.2, spiral: 0.5, circle: 0.8 }; // seconds
 
 class Arena extends Phaser.Scene {
@@ -171,7 +173,7 @@ class Arena extends Phaser.Scene {
     }
     // store world positions now, in case the camera moves while charging
     const points = stroke.map((p) => ({ x: p.x + this.cameras.main.scrollX, y: p.y + this.cameras.main.scrollY }));
-    this.casting = { shape, points, time: 0 };
+    this.casting = { shape, points, time: 0, type: SPELL_TYPES[shape] };
     this.message.setText('Casting...');
   }
 
@@ -193,16 +195,31 @@ class Arena extends Phaser.Scene {
     this.castBar.scaleX = c.time / needed;
   }
 
+  // Read the cursor in world coordinates so aiming stays correct while the camera scrolls.
+  getCursorDirection() {
+    const pointer = this.input.activePointer;
+    const cursor = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const originX = this.player.x;
+    const originY = this.player.y - 48;
+    const dx = cursor.x - originX;
+    const dy = cursor.y - originY;
+    const length = Math.hypot(dx, dy) || 1;
+    return { x: dx / length, y: dy / length };
+  }
+
   cast(shape, stroke) {
+    // Projectile spells aim at the cursor when they actually fire. Field spells
+    // such as the spiral keep their own placement rules and ignore this direction.
+    const aim = SPELL_TYPES[shape] === 'projectile' ? this.getCursorDirection() : null;
     if (shape === 'line') {
-      this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20);
+      this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20, aim);
       this.message.setText('Magic bolt!');
     } else if (shape === 'circle') {
-      this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED, DAMAGE.fireball, 26);
+      this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED, DAMAGE.fireball, 26, aim);
       this.projectiles[this.projectiles.length - 1].knockback = true;
       this.message.setText('Fireball!');
     } else if (shape === 'zigzag') {
-      this.lightning();
+      this.lightning(aim);
       this.message.setText('Lightning!');
     } else if (shape === 'spiral') {
       this.pullSphere(stroke);
@@ -210,33 +227,53 @@ class Arena extends Phaser.Scene {
     }
   }
 
-  // send a bolt or fireball the way the player is facing
-  shoot(thing, speed, damage, size) {
-    thing.setPosition(this.player.x + this.facing * 40, this.player.y - 48);
-    thing.vx = this.facing * speed;
+  // Launch a projectile along its captured cursor direction, not player facing.
+  shoot(thing, speed, damage, size, direction) {
+    thing.setPosition(
+      this.player.x + direction.x * 40,
+      this.player.y - 48 + direction.y * 40
+    );
+    thing.vx = direction.x * speed;
+    thing.vy = direction.y * speed;
+    thing.rotation = Math.atan2(direction.y, direction.x);
     thing.damage = damage;
-    thing.size = size; // half its width, used for hits
+    thing.size = size; // collision radius used when checking the target
+    thing.directionX = direction.x; // also used for directional knockback
     this.projectiles.push(thing);
   }
 
-  // appears instantly, then fades out
-  lightning() {
+  // Lightning is a fast directional strike along the cursor's aim ray.
+  lightning(direction) {
+    const startX = this.player.x + direction.x * 30;
+    const startY = this.player.y - 48 + direction.y * 30;
+    const endX = startX + direction.x * LIGHTNING_RANGE;
+    const endY = startY + direction.y * LIGHTNING_RANGE;
     const g = this.add.graphics();
     g.lineStyle(5, 0xef9f27);
     g.beginPath();
-    let x = this.player.x + this.facing * 30;
-    const y = this.player.y - 48;
-    g.moveTo(x, y);
+    g.moveTo(startX, startY);
+    // Draw a jagged bolt around the aimed line while keeping the hit path readable.
     for (let i = 1; i <= 10; i++) {
-      x = Phaser.Math.Clamp(x + this.facing * LIGHTNING_RANGE / 10, WALL, ARENA_W - WALL);
-      g.lineTo(x, y + (i % 2 ? -25 : 25));
+      const t = i / 10;
+      const offset = (i === 10 ? 0 : (i % 2 ? -18 : 18));
+      g.lineTo(
+        startX + direction.x * LIGHTNING_RANGE * t - direction.y * offset,
+        startY + direction.y * LIGHTNING_RANGE * t + direction.x * offset
+      );
     }
     g.strokePath();
 
-    // hit every dummy in front of you, within range and at the same height
+    // Damage dummies close to the finite line segment in the cursor direction.
     for (const d of this.dummies) {
-      const ahead = (d.x - this.player.x) * this.facing;
-      if (ahead > 0 && ahead < LIGHTNING_RANGE + 30 && Math.abs(d.y - this.player.y) < 96) {
+      if (d.hp <= 0) continue;
+      const targetX = d.physicsZone.x;
+      const targetY = d.physicsZone.y;
+      const relX = targetX - startX;
+      const relY = targetY - startY;
+      const along = Phaser.Math.Clamp(relX * direction.x + relY * direction.y, 0, LIGHTNING_RANGE);
+      const nearestX = startX + direction.x * along;
+      const nearestY = startY + direction.y * along;
+      if (Math.hypot(targetX - nearestX, targetY - nearestY) < 55) {
         this.damage(d, DAMAGE.lightning);
       }
     }
@@ -336,22 +373,27 @@ class Arena extends Phaser.Scene {
 
     this.updateCast(dt);
 
-    // move bolts and fireballs, remove them when they reach a wall
-    for (const thing of this.projectiles) thing.x += thing.vx * dt;
+    // Cursor-aimed projectiles travel on both axes and are removed outside the arena.
+    for (const thing of this.projectiles) {
+      thing.x += thing.vx * dt;
+      thing.y += thing.vy * dt;
+    }
     this.projectiles = this.projectiles.filter((thing) => {
-      // first living dummy it is touching
+      // Check distance to each dummy's body centre so diagonal shots hit reliably.
       const hit = this.dummies.find((d) => d.hp > 0 &&
-        Math.abs(thing.x - d.x) < thing.size + 18 &&
-        thing.y > d.y - 96 - thing.size && thing.y < d.y + thing.size);
+        Math.hypot(thing.x - d.physicsZone.x, thing.y - d.physicsZone.y) < thing.size + 55);
       if (hit) {
         this.damage(hit, thing.damage);
         if (thing.knockback) {
-          // Apply an actual Arcade impulse: gravity now curves the launch and
-          // the dummy keeps horizontal momentum until ground friction slows it.
-          hit.physicsZone.body.setVelocity(Math.sign(thing.vx) * KNOCKBACK, -KNOCKUP);
+          // Fireball knockback follows the shot direction, with an added upward launch.
+          hit.physicsZone.body.setVelocity(
+            thing.directionX * KNOCKBACK,
+            thing.vy < 0 ? thing.vy * 0.35 - KNOCKUP : -KNOCKUP
+          );
         }
       }
-      const alive = !hit && thing.x > WALL && thing.x < ARENA_W - WALL;
+      const alive = !hit && thing.x > WALL && thing.x < ARENA_W - WALL &&
+        thing.y > -thing.size && thing.y < FLOOR_Y + thing.size;
       if (!alive) thing.destroy();
       return alive;
     });
