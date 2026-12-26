@@ -249,8 +249,13 @@ class Arena extends Phaser.Scene {
   lightning(direction) {
     const startX = this.player.x + direction.x * 30;
     const startY = this.player.y - 48 + direction.y * 30;
-    const endX = startX + direction.x * LIGHTNING_RANGE;
-    const endY = startY + direction.y * LIGHTNING_RANGE;
+    // Clip a downward strike where it meets the floor. The same shortened
+    // distance is used for drawing and hit detection, so Lightning cannot
+    // visually or mechanically continue through the arena ground.
+    const floorDistance = direction.y > 0
+      ? Math.max(0, (FLOOR_Y - startY) / direction.y)
+      : LIGHTNING_RANGE;
+    const strikeRange = Math.min(LIGHTNING_RANGE, floorDistance);
     const g = this.add.graphics();
     g.lineStyle(5, 0xef9f27);
     g.beginPath();
@@ -260,20 +265,20 @@ class Arena extends Phaser.Scene {
       const t = i / 10;
       const offset = (i === 10 ? 0 : (i % 2 ? -18 : 18));
       g.lineTo(
-        startX + direction.x * LIGHTNING_RANGE * t - direction.y * offset,
-        startY + direction.y * LIGHTNING_RANGE * t + direction.x * offset
+        startX + direction.x * strikeRange * t - direction.y * offset,
+        startY + direction.y * strikeRange * t + direction.x * offset
       );
     }
     g.strokePath();
 
-    // Damage dummies close to the finite line segment in the cursor direction.
+    // Damage dummies only along the floor-clipped line segment.
     for (const d of this.dummies) {
       if (d.hp <= 0) continue;
       const targetX = d.physicsZone.x;
       const targetY = d.physicsZone.y;
       const relX = targetX - startX;
       const relY = targetY - startY;
-      const along = Phaser.Math.Clamp(relX * direction.x + relY * direction.y, 0, LIGHTNING_RANGE);
+      const along = Phaser.Math.Clamp(relX * direction.x + relY * direction.y, 0, strikeRange);
       const nearestX = startX + direction.x * along;
       const nearestY = startY + direction.y * along;
       if (Math.hypot(targetX - nearestX, targetY - nearestY) < 55) {
