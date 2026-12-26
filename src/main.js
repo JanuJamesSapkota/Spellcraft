@@ -271,7 +271,15 @@ class Arena extends Phaser.Scene {
       return dummy;
     });
     this.combatants = [this.player, ...(this.aiEnabled ? [this.ai] : []), ...this.dummies];
-    for (const f of this.combatants) this.addHealthBar(f);
+    for (const f of this.combatants) {
+      this.addHealthBar(f);
+      // Every non-player fighter needs fall tracking because black-hole pulls
+      // can lift the AI as well as the practice dummies.
+      if (f !== this.player) {
+        f.wasGrounded = true;
+        f.maxFallSpeed = 0;
+      }
+    }
 
     // Solid Arcade colliders stop the player and living dummies passing through
     // one another. Dummy pairs also collide, so all figures share solid bodies.
@@ -610,10 +618,12 @@ class Arena extends Phaser.Scene {
     this.spheres.push(sphere);
   }
 
-  // Pull dummies using Arcade velocity, then sync their visible figures.
-  // No home-seeking is applied: once launched, they stay where physics leaves them.
-  moveDummies() {
-    for (const d of this.dummies) {
+  // Pull every non-player combatant using Arcade velocity, then sync its figure.
+  // This includes the AI opponent in versus mode, not just practice dummies.
+  // No home-seeking is applied: once launched, fighters stay where physics leaves them.
+  moveAffectedCombatants() {
+    for (const d of this.combatants) {
+      if (d === this.player) continue;
       const body = d.physicsZone.body;
       if (!body.enable || d.hp <= 0) continue;
 
@@ -743,7 +753,7 @@ class Arena extends Phaser.Scene {
       if (s.timeLeft <= 0) s.destroy();
       return s.timeLeft > 0;
     });
-    this.moveDummies();
+    this.moveAffectedCombatants();
 
     // Run the rule-based opponent after physics positions have been synchronised.
     // Its decisions are independent of rendering and can later be replaced by a
