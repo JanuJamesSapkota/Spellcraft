@@ -24,7 +24,130 @@ const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to bala
 const SPELL_TYPES = { line: 'projectile', circle: 'projectile', zigzag: 'projectile', spiral: 'field' };
 const CAST_TIME = { line: 0, zigzag: 0.2, spiral: 0.5, circle: 0.8 }; // seconds
 
+// Home is the first scene players see. It keeps the menu deliberately simple
+// while giving each planned game mode a clear place in the navigation.
+class Home extends Phaser.Scene {
+  constructor() { super('Home'); }
+
+  create() {
+    const width = VIEW_W;
+    const height = VIEW_H;
+    this.cameras.main.setBackgroundColor('#17191f');
+
+    // Subtle arena-like backdrop: a floor line, distant pillars and soft magic rings.
+    const backdrop = this.add.graphics();
+    backdrop.fillStyle(0x20242d, 1);
+    backdrop.fillRect(0, 0, width, height);
+    backdrop.fillStyle(0x292e39, 0.55);
+    for (let i = 0; i < 8; i++) {
+      const x = 90 + i * 165;
+      backdrop.fillRect(x, 340 + (i % 3) * 22, 48, 210);
+    }
+    backdrop.lineStyle(2, 0x6874a8, 0.16);
+    backdrop.strokeCircle(width / 2, 265, 170);
+    backdrop.strokeCircle(width / 2, 265, 205);
+    backdrop.lineStyle(1, 0x9c83e8, 0.12);
+    backdrop.beginPath();
+    backdrop.moveTo(0, 555);
+    backdrop.lineTo(width, 555);
+    backdrop.strokePath();
+
+    // A few slow, low-contrast particles add atmosphere without distracting from the title.
+    for (let i = 0; i < 28; i++) {
+      const dot = this.add.circle(
+        Phaser.Math.Between(20, width - 20),
+        Phaser.Math.Between(70, 550),
+        Phaser.Math.Between(1, 3),
+        i % 2 ? 0x8e82df : 0x75b9d5,
+        Phaser.Math.FloatBetween(0.15, 0.45)
+      );
+      this.tweens.add({
+        targets: dot,
+        y: dot.y - Phaser.Math.Between(15, 55),
+        alpha: 0.08,
+        duration: Phaser.Math.Between(1800, 3600),
+        yoyo: true,
+        repeat: -1,
+        delay: Phaser.Math.Between(0, 1800)
+      });
+    }
+
+    // Layered text and a restrained glow make the wordmark the main focal point.
+    this.add.text(width / 2, 205, 'SPELLCRAFT', {
+      fontFamily: 'Georgia, Times New Roman, serif',
+      fontSize: '86px',
+      fontStyle: 'bold',
+      color: '#f1efff',
+      stroke: '#5e5791',
+      strokeThickness: 5,
+      shadow: { offsetX: 0, offsetY: 0, color: '#8c72ff', blur: 24, fill: true }
+    }).setOrigin(0.5);
+    this.add.text(width / 2, 275, 'DRAW YOUR MAGIC', {
+      fontFamily: 'Arial, sans-serif',
+      fontSize: '15px',
+      color: '#aeb3c2',
+      letterSpacing: 7
+    }).setOrigin(0.5);
+
+    // The bottom navigation stays fixed and spans the full game width.
+    const barY = 610;
+    this.add.rectangle(width / 2, barY + 55, width, 110, 0x777b84).setStrokeStyle(1, 0x969aa2, 0.7);
+    const tabs = [
+      { label: 'DUMMY TESTING', action: 'testing' },
+      { label: 'PLAY', action: 'placeholder' },
+      { label: 'STORY MODE', action: 'placeholder' },
+      { label: 'SPELL CREATOR', action: 'placeholder' }
+    ];
+    const tabWidth = width / tabs.length;
+    tabs.forEach((tab, index) => {
+      const x = tabWidth * index + tabWidth / 2;
+      const hitArea = this.add.rectangle(x, barY + 55, tabWidth - 8, 94, 0xffffff, 0.001)
+        .setInteractive({ useHandCursor: true });
+      const label = this.add.text(x, barY + 55, tab.label, {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '17px',
+        fontStyle: 'bold',
+        color: '#e7e8ec'
+      }).setOrigin(0.5);
+      hitArea.on('pointerover', () => {
+        label.setColor('#ffffff');
+        label.setScale(1.06);
+      });
+      hitArea.on('pointerout', () => {
+        label.setColor('#e7e8ec');
+        label.setScale(1);
+      });
+      hitArea.on('pointerdown', () => {
+        if (tab.action === 'testing') {
+          this.scene.start('Arena');
+        } else {
+          this.showPlaceholder(tab.label);
+        }
+      });
+    });
+  }
+
+  // Placeholder tabs acknowledge the click without pretending those modes exist yet.
+  showPlaceholder(label) {
+    if (this.notice) this.notice.destroy();
+    this.notice = this.add.text(VIEW_W / 2, 475, `${label} — COMING SOON`, {
+      fontFamily: 'Arial, sans-serif',
+      fontSize: '20px',
+      fontStyle: 'bold',
+      color: '#d5d0ff',
+      backgroundColor: '#292d38',
+      padding: { x: 18, y: 12 }
+    }).setOrigin(0.5);
+    this.time.delayedCall(1800, () => {
+      if (this.notice) this.notice.destroy();
+      this.notice = null;
+    });
+  }
+}
+
 class Arena extends Phaser.Scene {
+  constructor() { super('Arena'); }
+
   create() {
     // floor and walls
     this.add.rectangle(ARENA_W / 2, FLOOR_Y + 50, ARENA_W, 100, 0x555555);
@@ -65,6 +188,8 @@ class Arena extends Phaser.Scene {
     }
 
     this.keys = this.input.keyboard.addKeys('W,A,D');
+    // Escape returns to the home screen from the test arena.
+    this.escapeKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
     this.cameras.main.setBounds(0, 0, ARENA_W, VIEW_H);
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
@@ -365,6 +490,11 @@ class Arena extends Phaser.Scene {
   }
 
   update(time, delta) {
+    // Keep a simple route back to the menu while testing spells.
+    if (Phaser.Input.Keyboard.JustDown(this.escapeKey)) {
+      this.scene.start('Home');
+      return;
+    }
     const dt = Math.min(delta, 50) / 1000;
     const p = this.player;
     const playerBody = p.physicsZone.body;
@@ -436,5 +566,9 @@ new Phaser.Game({
     default: 'arcade',
     arcade: { debug: false }
   },
-  scene: Arena
+  scene: [Home, Arena]
 });
+
+// Start at the menu; Dummy Testing is the entry point to the existing arena.
+const game = Phaser.GAMES[0];
+game.scene.start('Home');
