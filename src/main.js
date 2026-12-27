@@ -323,9 +323,13 @@ class Arena extends Phaser.Scene {
       const last = this.stroke[this.stroke.length - 2];
       this.strokeLine.lineStyle(4, 0xaaaaaa).lineBetween(last.x, last.y, ptr.x, ptr.y);
     });
-    const finish = () => {
+    const finish = (ptr = this.input.activePointer) => {
       if (!this.stroke) return;
-      this.startCast(classify(this.stroke), this.stroke);
+      // Capture the cursor direction at release, separately from the gesture shape.
+      // This lets directional spells such as Lightning be drawn downwards but aimed
+      // horizontally or upwards. Area spells still use the gesture's world position.
+      const aim = this.getCursorDirection(this.player, ptr);
+      this.startCast(classify(this.stroke), this.stroke, this.player, aim);
       this.stroke = null;
       this.strokeLine.clear();
     };
@@ -525,8 +529,7 @@ class Arena extends Phaser.Scene {
   }
 
   // Read the cursor in world coordinates so aiming stays correct while the camera scrolls.
-  getCursorDirection(caster = this.player) {
-    const pointer = this.input.activePointer;
+  getCursorDirection(caster = this.player, pointer = this.input.activePointer) {
     const cursor = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     const originX = caster.x;
     const originY = caster.y - 48;
@@ -537,23 +540,13 @@ class Arena extends Phaser.Scene {
   }
 
   cast(shape, stroke, caster = this.player, suppliedAim = null) {
-    // Player projectiles use the cursor; AI projectiles use the direction chosen
-    // by its controller. Both routes then share the exact same spell execution.
-    // Lightning uses the overall direction of the completed zigzag gesture,
-    // making its aim part of the drawing rather than a separate cursor flick.
-    const gestureDirection = stroke.length > 1
-      ? (() => {
-          const dx = stroke[stroke.length - 1].x - stroke[0].x;
-          const dy = stroke[stroke.length - 1].y - stroke[0].y;
-          const length = Math.hypot(dx, dy) || 1;
-          return { x: dx / length, y: dy / length };
-        })()
+    // Directional spells use the aim captured when the player releases the
+    // mouse (or the AI controller's supplied aim). The gesture only identifies
+    // which spell is being cast, so a downward-drawn Lightning can fire sideways.
+    // Area spells such as Black Hole continue to use the gesture's position.
+    const aim = SPELL_TYPES[shape] === 'projectile'
+      ? (suppliedAim || this.getCursorDirection(caster))
       : null;
-    const aim = shape === 'zigzag'
-      ? (gestureDirection || suppliedAim || this.getCursorDirection(caster))
-      : (SPELL_TYPES[shape] === 'projectile'
-          ? (suppliedAim || this.getCursorDirection(caster))
-          : null);
     if (shape === 'line') {
       this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20, aim, caster);
       this.projectiles[this.projectiles.length - 1].knockback = 'bolt';
