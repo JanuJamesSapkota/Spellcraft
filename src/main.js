@@ -562,7 +562,8 @@ class Arena extends Phaser.Scene {
       this.lightning(aim, caster);
       this.message.setText('Lightning!');
     } else if (shape === 'spiral') {
-      this.pullSphere(stroke);
+      // Each black hole remembers its caster so it can pull opponents without affecting its owner.
+      this.pullSphere(stroke, caster);
       this.message.setText('Pull sphere!');
     }
   }
@@ -628,10 +629,11 @@ class Arena extends Phaser.Scene {
   }
 
   // appears where you drew the spiral
-  pullSphere(stroke) {
+  pullSphere(stroke, caster = this.player) {
     const x = stroke.reduce((sum, p) => sum + p.x, 0) / stroke.length;
     const y = stroke.reduce((sum, p) => sum + p.y, 0) / stroke.length;
     const sphere = this.add.circle(x, y, 45, 0x7f77dd, 0.35).setStrokeStyle(3, 0x7f77dd);
+    sphere.owner = caster; // the caster is immune to their own black hole
     sphere.timeLeft = SPHERE_TIME;
     this.spheres.push(sphere);
   }
@@ -651,6 +653,8 @@ class Arena extends Phaser.Scene {
       let nearestDistance = Infinity;
 
       for (const sphere of this.spheres) {
+        // A black hole only attracts opposing combatants, never the fighter who created it.
+        if (sphere.owner === fighter) continue;
         const dx = sphere.x - fighter.physicsZone.x;
         const dy = sphere.y - fighter.physicsZone.y;
         const distance = Math.hypot(dx, dy);
