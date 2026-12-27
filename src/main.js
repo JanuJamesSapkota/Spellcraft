@@ -618,76 +618,68 @@ class Arena extends Phaser.Scene {
     this.spheres.push(sphere);
   }
 
-  // Pull every non-player combatant using Arcade velocity, then sync its figure.
-  // This includes the AI opponent in versus mode, not just practice dummies.
-  // No home-seeking is applied: once launched, fighters stay where physics leaves them.
+  // A black hole takes priority over all fighter input and AI movement.
+  // Directly set velocity while inside its radius so movement controllers,
+  // gravity, and existing momentum cannot cancel the attraction.
   moveAffectedCombatants() {
-    // Record who is currently under spell control so the AI movement controller
-    // cannot overwrite the black hole's velocity later in the same update.
     this.pulledCombatants = new Set();
-    for (const d of this.combatants) {
-      if (d === this.player) continue;
-      const body = d.physicsZone.body;
-      if (!body.enable || d.hp <= 0) continue;
+
+    for (const fighter of this.combatants) {
+      const body = fighter.physicsZone.body;
+      if (!body.enable || fighter.hp <= 0) continue;
 
       let pulled = false;
-      for (const s of this.spheres) {
-        const dx = s.x - d.physicsZone.x;
-        const dy = s.y - d.physicsZone.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist <= 0 || dist > PULL_RANGE) continue;
+      let nearestSphere = null;
+      let nearestDistance = Infinity;
 
-        pulled = true;
-        this.pulledCombatants.add(d);
-        // Apply a gradual force instead of resetting velocity every frame.
-        // Repeatedly forcing velocity toward the sphere can fight collider separation
-        // and squeeze multiple dummies together until they appear to overlap.
-        // Temporarily disable gravity and steer toward the sphere with a speed
-        // that decreases near its centre. This prevents gravity overpowering the
-        // lift while also stopping dummies shooting through the attraction point.
-        body.setAllowGravity(false);
-        const desiredSpeed = Math.min(PULL_SPEED, dist * 1.2);
-        const desiredVx = dx / dist * desiredSpeed;
-        const desiredVy = dy / dist * desiredSpeed;
-        const steering = 4;
-        body.setAcceleration(
-          (desiredVx - body.velocity.x) * steering,
-          (desiredVy - body.velocity.y) * steering
-        );
-        body.setMaxVelocity(PULL_SPEED, PULL_SPEED);
-      }
-
-      // Arcade gravity handles the full airborne arc. Record the fastest descent
-      // so we can calculate impact damage when the body next touches the floor.
-      const grounded = body.blocked.down || body.touching.down;
-      if (!grounded) {
-        d.maxFallSpeed = Math.max(d.maxFallSpeed, body.velocity.y);
-      } else if (!d.wasGrounded) {
-        const impactSpeed = d.maxFallSpeed;
-        if (impactSpeed > FALL_DAMAGE_THRESHOLD) {
-          const impactDamage = Math.min(
-            MAX_FALL_DAMAGE,
-            Math.ceil((impactSpeed - FALL_DAMAGE_THRESHOLD) * FALL_DAMAGE_SCALE)
-          );
-          // Landing damage uses the same health/respawn path as spell damage.
-          this.damage(d, impactDamage);
+      for (const sphere of this.spheres) {
+        const dx = sphere.x - fighter.physicsZone.x;
+        const dy = sphere.y - fighter.physicsZone.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > 0 && distance <= PULL_RANGE && distance < nearestDistance) {
+          nearestSphere = sphere;
+          nearestDistance = distance;
         }
-        d.maxFallSpeed = 0;
       }
-      d.wasGrounded = grounded;
 
-      // Remove pull force and its speed cap as soon as the dummy leaves the
-      // sphere, restoring normal gravity/knockback physics and collision response.
-      if (!pulled) {
+      if (nearestSphere) {
+        pulled = true;
+        this.pulledCombatants.add(fighter);
+        const dx = nearestSphere.x - fighter.physicsZone.x;
+        const dy = nearestSphere.y - fighter.physicsZone.y;
+        const distance = Math.hypot(dx, dy);
+
+        // Suspend gravity and replace the fighter's velocity outright. This is
+        // deliberately stronger than player input, AI steering, and knockback.
+        body.setAllowGravity(false);
+        body.setAcceleration(0, 0);
+        body.setMaxVelocity(PULL_SPEED * 2, PULL_SPEED * 2);
+        const pullSpeed = Math.min(PULL_SPEED * 2, Math.max(140, distance * 2));
+        body.setVelocity(dx / distance * pullSpeed, dy / distance * pullSpeed);
+      } else {
+        // Restore ordinary movement physics once the fighter exits the field.
         body.setAcceleration(0, 0);
         body.setMaxVelocity(10000, 10000);
         body.setAllowGravity(true);
       }
 
-      // Only add horizontal drag while grounded, so a fireball keeps its
-      // momentum through the flight and slows naturally after landing.
+      const grounded = body.blocked.down || body.touching.down;
+      if (!grounded) {
+        fighter.maxFallSpeed = Math.max(fighter.maxFallSpeed || 0, body.velocity.y);
+      } else if (!fighter.wasGrounded) {
+        const impactSpeed = fighter.maxFallSpeed || 0;
+        if (impactSpeed > FALL_DAMAGE_THRESHOLD) {
+          const impactDamage = Math.min(
+            MAX_FALL_DAMAGE,
+            Math.ceil((impactSpeed - FALL_DAMAGE_THRESHOLD) * FALL_DAMAGE_SCALE)
+          );
+          this.damage(fighter, impactDamage);
+        }
+        fighter.maxFallSpeed = 0;
+      }
+      fighter.wasGrounded = grounded;
       body.setDragX(!pulled && grounded ? DUMMY_GROUND_DRAG : 0);
-      this.syncFigureToPhysics(d);
+      this.syncFigureToPhysics(fighter);
     }
   }
 
@@ -757,8 +749,6 @@ class Arena extends Phaser.Scene {
       if (s.timeLeft <= 0) s.destroy();
       return s.timeLeft > 0;
     });
-    this.moveAffectedCombatants();
-
     // Run the rule-based opponent after physics positions have been synchronised.
     // Its decisions are independent of rendering and can later be replaced by a
     // trained policy without changing how the Arena executes movement or spells.
@@ -791,6 +781,10 @@ class Arena extends Phaser.Scene {
         this.startCast(classify(gesture), gesture, this.ai, decision.aim, true);
       }
     }
+
+    // Apply black-hole control after both player and AI movement decisions,
+    // ensuring neither controller can overwrite the attraction this frame.
+    this.moveAffectedCombatants();
   }
 }
 
