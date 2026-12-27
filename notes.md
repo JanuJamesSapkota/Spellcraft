@@ -1,0 +1,111 @@
+# Spellcraft — Claude Handoff Notes
+
+Last updated: 27 December 2026
+
+This file is the shared handoff between ChatGPT and Claude for Spellcraft. Read it before changing game code, and append concise dated notes when making significant changes or discovering bugs. Keep it factual: distinguish implemented code from tested behaviour.
+
+## Project snapshot
+
+- Repository: `JanuJamesSapkota/Spellcraft`
+- Main branch: `main`
+- Stack: Phaser 4.3, JavaScript, Vite 8.4.6.
+- Main gameplay: 2D side-view magic combat. Players draw mouse gestures to identify spells; movement, timing and aiming determine combat.
+- Main files: `src/main.js` (game and scenes), `src/spells.js` (gesture classifier), `src/ai.js` (rule-based AI).
+- Art/gameplay reference: Stick Fight: The Game — readable stick-figure silhouettes, uncluttered arenas and fast physics-based combat.
+- Keep the gesture-drawing mechanic central. Do not replace it with a spell menu.
+- Code changes should include useful comments explaining what changed and why, plus a short change summary.
+- Do not claim browser/runtime testing unless it has actually been performed.
+
+## Current game structure
+
+- Home screen opens first, with SPELLCRAFT title and four tabs: Dummy Testing, Play, Story Mode, Spell Creator.
+- Dummy Testing opens the practice arena with three dummies.
+- Play opens a popup with Play vs AI and Play Online. Play Online is still a placeholder.
+- Story Mode and Spell Creator are placeholders.
+- AI matches contain only the player and AI, with Victory/Defeat screens and Play Again / Back to Main Menu options.
+- Controls: A/D move, W jump, mouse drag draws a spell. Escape returns from Arena to Home.
+- Arena viewport 1280×720; arena world width 2400; floor y=620.
+- Player has 100 HP. AI has 100 HP. Practice dummies respawn after 2 seconds.
+
+## Spells and current intended behaviour
+
+- **Line → Magic Bolt:** cursor-aimed projectile; speed 900; damage 6; small knockback (140); 0.5-second cooldown.
+- **Circle → Fireball:** cursor-aimed projectile; speed 250; damage 30; strong directional/upward knockback.
+- **Zigzag → Lightning:** directional strike; damage 14; range 600; clips at the floor. It should now use cursor aim captured on mouse release, not the direction of the zigzag gesture.
+- **Spiral → Black Hole / Pull Sphere:** placed at the gesture's average world position; lasts 3 seconds; pull radius 450; caster is immune to their own sphere. Pull should override player and AI movement while a fighter is inside the field.
+- Post-drawing cast delays are currently all zero.
+- AI-generated straight gestures still pass through the shared gesture classifier. AI supplies its own aim direction.
+
+## Work completed in the recent session
+
+### Spell balance and cooldowns
+- Magic Bolt damage reduced to 6 and its cooldown set to 0.5 seconds.
+- Damage values currently: Bolt 6, Fireball 30, Lightning 14.
+- Black-hole cooldown constant is 1.25 seconds.
+- All spell cast delays remain zero for now.
+- Earlier commit: `aaf5ff8510f9364330ee8de04fd13f73c92039ee` — balance spells and disable cast delays for testing.
+- Black-hole cooldown was added in commit `f706718` (short SHA recorded in conversation) and then adjusted in `bb661bb9882e01115a364733ba808cfe781265f8`.
+
+### Black-hole caster immunity and pull
+- Each sphere stores its caster as `sphere.owner`.
+- `moveAffectedCombatants()` skips the sphere owner, so a caster is immune to their own black hole.
+- Pull applies to other combatants, including the AI.
+- Pull is applied after player/AI movement decisions so their controllers cannot overwrite it. While inside the field, gravity is disabled and velocity is set directly toward the sphere.
+- Relevant commits:
+  - `b584c7ceb266136fbb04b2a0b1fb6af4390d5056` — caster immunity.
+  - `dca3f6de141efade13db9373367f094c7eaaccb4` — include AI in black-hole pull.
+  - `f1c47d96bc37f0ddfcb5b7627b8975a0e93b99a0` — prevent AI movement overriding pull.
+  - `d6efb51db4aa761fd653947b588a70012fd2aec8` — direct velocity override for pull.
+
+### Aiming system change
+- Aim and gesture recognition are now intended to be separate:
+  - The drawn gesture determines which spell is recognised.
+  - Directional projectile spells use the cursor direction captured when the mouse is released.
+  - Area/placed spells such as Black Hole continue to use gesture position.
+  - AI uses its supplied target direction.
+- This was changed because Lightning's zigzag gesture is naturally drawn downwards, making gesture-direction aiming awkward or impossible for other directions.
+- In `src/main.js`, the pointer finish handler captures `getCursorDirection(this.player, ptr)` and passes it to `startCast`.
+- `getCursorDirection(caster, pointer)` converts the pointer screen position to world coordinates, accounting for camera scrolling.
+- `cast()` now uses supplied/cursor aim for all projectile-category spells, including Lightning; it no longer derives Lightning aim from the first and last gesture points.
+- Commit: `3e5021fe440f600c7c9c4143e0365805aa8d8dcf` — separate spell gesture drawing from directional aiming.
+
+## IMPORTANT: unresolved black-hole cooldown bug
+
+The user has reported more than once that the black-hole cooldown still does not behave correctly. Do not assume it is fixed just because the current code contains cooldown checks.
+
+Current implementation as last inspected:
+- `BLACK_HOLE_COOLDOWN = 1.25` seconds.
+- On pointer down, `this.strokeStartedAt = this.time.now`.
+- On pointer release, the stroke is classified. If it is a spiral and `strokeStartedAt < player.nextBlackHoleAt`, the game displays `Black hole recharging` and rejects it.
+- Otherwise, `startCast()` checks `this.time.now < caster.nextBlackHoleAt`, then sets `caster.nextBlackHoleAt = this.time.now + BLACK_HOLE_COOLDOWN * 1000` when accepting a spiral.
+- Each fighter has its own `nextBlackHoleAt` timestamp.
+
+Latest attempted fix commit:
+- `bb661bb9882e01115a364733ba808cfe781265f8` — enforce black-hole cooldown across gesture drawing.
+
+The user says it is STILL broken after this commit. This is the current priority bug. Investigate the actual interaction and timing flow before making another speculative patch. In particular:
+1. Reproduce/trace the cooldown across consecutive spiral gestures.
+2. Check whether the cooldown should start when the spell is accepted, when it is actually created/fired, or after the black hole expires. Clarify intended feel if needed; the user's original request was for a small casting cooldown, not a long lockout.
+3. Check whether pointerdown/pointerup timing and Phaser's `this.time.now` are behaving as assumed.
+4. Check whether the gesture classifier can return a different shape or whether an interrupted/invalid gesture affects the timestamp.
+5. Ensure feedback is visible and the cooldown is applied consistently to both human and AI casters.
+6. Do not change the black-hole lifetime (3 seconds) or other spell cooldowns unless specifically intended.
+7. Do not claim fixed until verified in a running browser/game.
+
+## AI status
+
+- Current opponent is a hand-coded rule-based AI in `src/ai.js`, not a trained neural network.
+- It senses player distance/position and grounded/casting state, moves toward or away from the player, sometimes jumps, and fires imperfectly aimed Magic Bolts.
+- Long-term plan discussed: headless simulation, reinforcement-learning training (e.g. PPO), evaluate checkpoints, then integrate trained models. This has NOT been implemented yet.
+
+## Working conventions for future changes
+
+1. Fetch the latest version of the relevant file before editing.
+2. Inspect the surrounding code and current branch state; do not rely on stale snippets.
+3. Make focused changes and preserve unrelated mechanics.
+4. Add comments explaining non-obvious changes and why they exist.
+5. Commit with a clear message.
+6. Report the commit and what changed.
+7. State clearly if no browser/runtime test was performed.
+8. Append important discoveries, decisions, unresolved bugs and changes to this file so both ChatGPT and Claude can use the same handoff.
+
