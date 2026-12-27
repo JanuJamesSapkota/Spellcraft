@@ -22,6 +22,7 @@ const MAX_FALL_DAMAGE = 40; // keep even extreme falls from instantly defeating 
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
 const DAMAGE = { bolt: 6, fireball: 30, lightning: 14 }; // first balance pass: Bolt is light pressure, Lightning is a heavier directional hit
 const BOLT_COOLDOWN = 0.5; // stops easy-to-draw Magic Bolts being fired continuously
+const BLACK_HOLE_COOLDOWN = 1.25; // gives the powerful pull field a brief pause between casts
 // Spell categories make aiming behaviour explicit and easy to extend later.
 const SPELL_TYPES = { line: 'projectile', circle: 'projectile', zigzag: 'projectile', spiral: 'field' };
 // Temporarily disable post-drawing charge times; drawing the gesture is already the commitment.
@@ -477,6 +478,8 @@ class Arena extends Phaser.Scene {
     // A short per-fighter cooldown gives the easy straight-line spell a real
     // firing rhythm without slowing down the other, harder-to-draw gestures.
     if (shape === 'line' && this.time.now < (caster.nextBoltAt || 0)) return;
+    // Black holes are powerful area control, so prevent them being placed back-to-back.
+    if (shape === 'spiral' && this.time.now < (caster.nextBlackHoleAt || 0)) return;
     if (!shape) {
       if (caster === this.player) this.message.setText('Not recognised');
       return;
@@ -487,6 +490,7 @@ class Arena extends Phaser.Scene {
       ? stroke.map((p) => ({ x: p.x, y: p.y }))
       : stroke.map((p) => ({ x: p.x + this.cameras.main.scrollX, y: p.y + this.cameras.main.scrollY }));
     if (shape === 'line') caster.nextBoltAt = this.time.now + BOLT_COOLDOWN * 1000;
+    if (shape === 'spiral') caster.nextBlackHoleAt = this.time.now + BLACK_HOLE_COOLDOWN * 1000;
     const castState = { shape, points, time: 0, type: SPELL_TYPES[shape], caster, aim };
     if (caster === this.player) {
       this.casting = castState;
