@@ -20,10 +20,12 @@ const FALL_DAMAGE_THRESHOLD = 550; // minimum downward speed (px/s) before landi
 const FALL_DAMAGE_SCALE = 0.04; // damage per px/s above the threshold
 const MAX_FALL_DAMAGE = 40; // keep even extreme falls from instantly defeating a full-health figure
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
-const DAMAGE = { bolt: 10, fireball: 30, lightning: 6 }; // change these to balance
+const DAMAGE = { bolt: 6, fireball: 30, lightning: 14 }; // first balance pass: Bolt is light pressure, Lightning is a heavier directional hit
+const BOLT_COOLDOWN = 0.5; // stops easy-to-draw Magic Bolts being fired continuously
 // Spell categories make aiming behaviour explicit and easy to extend later.
 const SPELL_TYPES = { line: 'projectile', circle: 'projectile', zigzag: 'projectile', spiral: 'field' };
-const CAST_TIME = { line: 0, zigzag: 0.2, spiral: 0.5, circle: 0.8 }; // seconds
+// Temporarily disable post-drawing charge times; drawing the gesture is already the commitment.
+const CAST_TIME = { line: 0, zigzag: 0, spiral: 0, circle: 0 }; // seconds
 
 // Home is the first scene players see. It keeps the menu deliberately simple
 // while giving each planned game mode a clear place in the navigation.
@@ -472,6 +474,9 @@ class Arena extends Phaser.Scene {
   startCast(shape, stroke, caster = this.player, aim = null, pointsAreWorld = false) {
     const currentCast = caster === this.player ? this.casting : this.aiCasting;
     if (currentCast) return;
+    // A short per-fighter cooldown gives the easy straight-line spell a real
+    // firing rhythm without slowing down the other, harder-to-draw gestures.
+    if (shape === 'line' && this.time.now < (caster.nextBoltAt || 0)) return;
     if (!shape) {
       if (caster === this.player) this.message.setText('Not recognised');
       return;
@@ -481,6 +486,7 @@ class Arena extends Phaser.Scene {
     const points = pointsAreWorld
       ? stroke.map((p) => ({ x: p.x, y: p.y }))
       : stroke.map((p) => ({ x: p.x + this.cameras.main.scrollX, y: p.y + this.cameras.main.scrollY }));
+    if (shape === 'line') caster.nextBoltAt = this.time.now + BOLT_COOLDOWN * 1000;
     const castState = { shape, points, time: 0, type: SPELL_TYPES[shape], caster, aim };
     if (caster === this.player) {
       this.casting = castState;
@@ -529,9 +535,21 @@ class Arena extends Phaser.Scene {
   cast(shape, stroke, caster = this.player, suppliedAim = null) {
     // Player projectiles use the cursor; AI projectiles use the direction chosen
     // by its controller. Both routes then share the exact same spell execution.
-    const aim = SPELL_TYPES[shape] === 'projectile'
-      ? (suppliedAim || this.getCursorDirection(caster))
+    // Lightning uses the overall direction of the completed zigzag gesture,
+    // making its aim part of the drawing rather than a separate cursor flick.
+    const gestureDirection = stroke.length > 1
+      ? (() => {
+          const dx = stroke[stroke.length - 1].x - stroke[0].x;
+          const dy = stroke[stroke.length - 1].y - stroke[0].y;
+          const length = Math.hypot(dx, dy) || 1;
+          return { x: dx / length, y: dy / length };
+        })()
       : null;
+    const aim = shape === 'zigzag'
+      ? (gestureDirection || suppliedAim || this.getCursorDirection(caster))
+      : (SPELL_TYPES[shape] === 'projectile'
+          ? (suppliedAim || this.getCursorDirection(caster))
+          : null);
     if (shape === 'line') {
       this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20, aim, caster);
       this.projectiles[this.projectiles.length - 1].knockback = 'bolt';
