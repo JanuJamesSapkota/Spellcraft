@@ -316,6 +316,9 @@ class Arena extends Phaser.Scene {
 
     this.input.on('pointerdown', (ptr) => {
       this.stroke = [{ x: ptr.x, y: ptr.y }];
+      // Remember when this gesture began. Otherwise a slow spiral drawn during
+      // the black-hole cooldown could finish after the timer and bypass the lockout.
+      this.strokeStartedAt = this.time.now;
     });
     this.input.on('pointermove', (ptr) => {
       if (!this.stroke) return;
@@ -325,12 +328,19 @@ class Arena extends Phaser.Scene {
     });
     const finish = (ptr = this.input.activePointer) => {
       if (!this.stroke) return;
-      // Capture the cursor direction at release, separately from the gesture shape.
-      // This lets directional spells such as Lightning be drawn downwards but aimed
-      // horizontally or upwards. Area spells still use the gesture's world position.
-      const aim = this.getCursorDirection(this.player, ptr);
-      this.startCast(classify(this.stroke), this.stroke, this.player, aim);
+      const shape = classify(this.stroke);
+      // Enforce the black-hole cooldown from the beginning of the next gesture,
+      // not just its release. Give clear feedback instead of silently ignoring it.
+      if (shape === 'spiral' && this.strokeStartedAt < (this.player.nextBlackHoleAt || 0)) {
+        this.message.setText('Black hole recharging');
+      } else {
+        // Capture the cursor direction at release, separately from the gesture shape.
+        // This lets directional spells be drawn in one direction but aimed another.
+        const aim = this.getCursorDirection(this.player, ptr);
+        this.startCast(shape, this.stroke, this.player, aim);
+      }
       this.stroke = null;
+      this.strokeStartedAt = null;
       this.strokeLine.clear();
     };
     this.input.on('pointerup', finish);
