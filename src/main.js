@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { classify } from './spells.js';
 import { createAIController, updateAIController, createBoltGesture } from './ai.js';
+import { createObstacles, updateObstacles, obstacleAt, breakPlatform, surfaceAt, isGrounded } from './obstacles.js';
 
 const VIEW_W = 1280, VIEW_H = 720;
 const ARENA_W = 2400, FLOOR_Y = 620, WALL = 40;
@@ -237,12 +238,14 @@ class Arena extends Phaser.Scene {
     this.gameOver = false;
     this.aiEnabled = data?.mode === 'ai';
 
+    this.cameras.main.setBackgroundColor('#c9ccd1');
+
     // floor and walls
     this.add.rectangle(ARENA_W / 2, FLOOR_Y + 50, ARENA_W, 100, 0x555555);
     this.add.rectangle(WALL / 2, FLOOR_Y / 2, WALL, FLOOR_Y, 0x888888);
     this.add.rectangle(ARENA_W - WALL / 2, FLOOR_Y / 2, WALL, FLOOR_Y, 0x888888);
 
-    this.player = this.makeStickFigure(300, 0xffffff);
+    this.player = this.makeStickFigure(300, 0x1f4fbf);
     this.player.homeX = 300; // used if the AI defeats the player and they respawn
 
     // Arcade Physics now owns movement and gravity for the player and dummies.
@@ -254,7 +257,7 @@ class Arena extends Phaser.Scene {
 
     // A separate opponent is added alongside the original test dummies. Its
     // controller lives in ai.js; this scene remains responsible for physics/art.
-    this.ai = this.makeStickFigure(1900, 0x62c9e8);
+    this.ai = this.makeStickFigure(1900, 0xa32c2c);
     this.ai.homeX = 1900;
     this.ai.physicsZone = this.createPhysicsZone(1900, FLOOR_Y - 48);
     this.aiController = createAIController();
@@ -262,12 +265,15 @@ class Arena extends Phaser.Scene {
     this.ai.setVisible(this.aiEnabled);
     if (!this.aiEnabled) this.ai.physicsZone.body.setEnable(false);
 
+    this.obstacles = createObstacles(this); // new layout every round
+
     // Keep the grey practice dummies in Dummy Testing only; AI matches are
     // strictly one player versus one opponent.
     this.dummies = (this.aiEnabled ? [] : [700, 1000, 1400]).map((x) => {
-      const dummy = this.makeStickFigure(x, 0x888888);
+      const dummy = this.makeStickFigure(x, 0x5b5f66);
       dummy.homeX = x;
-      dummy.physicsZone = this.createPhysicsZone(x, FLOOR_Y - 48);
+      dummy.homeY = surfaceAt(this, x, FLOOR_Y) - 48;
+      dummy.physicsZone = this.createPhysicsZone(x, dummy.homeY);
       // Track the strongest downward speed during each fall for landing damage.
       dummy.wasGrounded = true;
       dummy.maxFallSpeed = 0;
@@ -296,6 +302,9 @@ class Arena extends Phaser.Scene {
       }
     }
 
+    const zones = this.obstacles.map((o) => o.zone);
+    for (const f of this.combatants) this.physics.add.collider(f.physicsZone, zones);
+
     this.keys = this.input.keyboard.addKeys('W,A,D');
     // Escape returns to the home screen from the test arena.
     this.escapeKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
@@ -312,7 +321,7 @@ class Arena extends Phaser.Scene {
     this.castBar = this.add.rectangle(0, 0, 50, 5, 0xef9f27).setOrigin(0, 0.5).setVisible(false);
     // setScrollFactor(0) keeps these fixed on screen when the camera moves
     this.strokeLine = this.add.graphics().setScrollFactor(0);
-    this.message = this.add.text(20, 20, 'Draw a line, circle, zigzag or spiral', { fontSize: '24px' }).setScrollFactor(0);
+    this.message = this.add.text(20, 20, 'Draw a line, circle, zigzag or spiral', { fontSize: '24px', color: '#1b1d22' }).setScrollFactor(0);
 
     this.input.on('pointerdown', (ptr) => {
       this.stroke = [{ x: ptr.x, y: ptr.y }];
@@ -399,8 +408,8 @@ class Arena extends Phaser.Scene {
         figure.hp = MAX_HP;
         figure.bar.scaleX = 1;
         // Reset the Arcade body as well as the art when the dummy respawns.
-        figure.physicsZone.setPosition(figure.homeX, FLOOR_Y - 48);
-        figure.physicsZone.body.reset(figure.homeX, FLOOR_Y - 48);
+        figure.physicsZone.setPosition(figure.homeX, figure.homeY);
+        figure.physicsZone.body.reset(figure.homeX, figure.homeY);
         figure.physicsZone.body.setVelocity(0, 0);
         figure.physicsZone.body.setAcceleration(0, 0);
         // A respawn starts safely on the floor, not carrying a previous fall.
@@ -595,7 +604,14 @@ class Arena extends Phaser.Scene {
     const floorDistance = direction.y > 0
       ? Math.max(0, (FLOOR_Y - startY) / direction.y)
       : LIGHTNING_RANGE;
-    const strikeRange = Math.min(LIGHTNING_RANGE, floorDistance);
+    let strikeRange = Math.min(LIGHTNING_RANGE, floorDistance);
+    // stop at the first black block or breakable platform on the way
+    for (let d = 0; d < strikeRange; d += 8) {
+      const wall = obstacleAt(this, startX + direction.x * d, startY + direction.y * d, 6);
+      if (!wall) continue;
+      if (wall.type === 'breakable') breakPlatform(this, wall);
+      strikeRange = d;
+    }
     const g = this.add.graphics();
     g.lineStyle(5, 0xef9f27);
     g.beginPath();
@@ -710,7 +726,7 @@ class Arena extends Phaser.Scene {
   // and added on top. It fades in the air and stops quickly after landing.
   fadeKnockback(figure, dt) {
     const body = figure.physicsZone.body;
-    const landed = body.blocked.down && body.velocity.y >= 0;
+    const landed = isGrounded(body) && body.velocity.y >= 0;
     figure.kbX = (figure.kbX || 0) * Math.exp(-(landed ? 15 : KNOCK_FADE) * dt);
     if (Math.abs(figure.kbX) < 5) figure.kbX = 0;
   }
@@ -733,7 +749,7 @@ class Arena extends Phaser.Scene {
     // Player movement and jumping now use the same Arcade gravity as the dummies.
     this.fadeKnockback(p, dt);
     playerBody.setVelocityX(dir * SPEED + p.kbX);
-    if (this.keys.W.isDown && playerBody.blocked.down) {
+    if (this.keys.W.isDown && isGrounded(playerBody)) {
       playerBody.setVelocityY(-JUMP);
     }
     this.syncFigureToPhysics(p);
@@ -773,11 +789,15 @@ class Arena extends Phaser.Scene {
       // The floor surface is at FLOOR_Y; remove a projectile as soon as
       // its lower edge reaches it, rather than letting it pass through the floor.
       const hitsGround = thing.y + thing.size >= FLOOR_Y;
-      const alive = !hit && !hitsGround && thing.x > WALL && thing.x < ARENA_W - WALL &&
+      const wall = !hit && obstacleAt(this, thing.x, thing.y, thing.size / 2);
+      if (wall?.type === 'breakable') breakPlatform(this, wall);
+      const alive = !hit && !wall && !hitsGround && thing.x > WALL && thing.x < ARENA_W - WALL &&
         thing.y > -thing.size;
       if (!alive) thing.destroy();
       return alive;
     });
+
+    updateObstacles(this, dt);
 
     // count down spheres, remove them after 3 seconds
     this.spheres = this.spheres.filter((s) => {
@@ -803,7 +823,10 @@ class Arena extends Phaser.Scene {
       if (!this.pulledCombatants?.has(this.ai)) {
         this.fadeKnockback(this.ai, dt);
         aiBody.setVelocityX(decision.move * SPEED * 0.78 + this.ai.kbX);
-        if (decision.jump) aiBody.setVelocityY(-JUMP * 0.9);
+        // hop when walking into a block
+        const stuck = isGrounded(aiBody) && (aiBody.blocked.left || aiBody.blocked.right);
+        if (stuck) aiBody.setVelocityY(-JUMP);
+        else if (decision.jump) aiBody.setVelocityY(-JUMP * 0.9);
       }
       this.syncFigureToPhysics(this.ai);
 

@@ -118,3 +118,8 @@ The user says it is STILL broken after this commit. This is the current priority
 - Removed the two trailing `Phaser.GAMES` lines in main.js; they threw an error on every load. Changes above tested in headless Chromium.
 - Correction from Janu: "cooldown" meant an interruptible cast time, not a recharge. Black Hole now has a 0.6s cast (`CAST_TIME.spiral`), one active hole per caster, and no recharge. The countdown is removed.
 - Fall damage threshold raised from 550 to 950: a normal jump (lands at 700) was costing 6 HP.
+
+## Random arena (Claude, 27 December 2026)
+- `src/arena.js` generates a new layout each round (rules from Janu's whiteboard; max 8 obstacles).
+- `src/obstacles.js` draws it and handles moving, breakable (2s standing or a spell) and spiked platforms (15 damage).
+- Teal = jumpable, spells pass. Black = solid, stops spells. Background is now light grey.
