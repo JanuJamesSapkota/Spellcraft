@@ -481,6 +481,9 @@ class Arena extends Phaser.Scene {
     this.endScreen.add([shade, panel, heading]);
     makeEndButton(390, 'PLAY AGAIN', () => this.scene.restart({ mode: 'ai' }));
     makeEndButton(465, 'BACK TO MAIN MENU', () => this.scene.start('Home'));
+    // The container's scroll factor isn't used for clicks, so pin each piece too.
+    // Without this the buttons stop responding once the camera has moved.
+    this.endScreen.each((piece) => piece.setScrollFactor(0));
   }
 
   // begin charging a spell. You can't start another until it fires
