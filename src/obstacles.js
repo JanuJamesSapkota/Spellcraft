@@ -1,8 +1,9 @@
 // obstacles.js - draws the random layout and runs its behaviour in the Arena.
-import { generateArena, MOVE_RANGE } from './arena.js';
+import { generateArena, MOVE_RANGE, SAW_RADIUS } from './arena.js';
 
 const TEAL = 0x26a69a, BLACK = 0x111111, SPIKE_RED = 0xc0392b;
 const SPIKE_DAMAGE = 15, SPIKE_SAFE_MS = 1000; // short grace period between spike hits
+const SAW_DAMAGE = 20, SAW_SPIN = 7; // spin in radians per second
 const BREAK_AFTER = 2; // seconds of standing
 const MOVE_SPEED = 90;
 const SOLID = ['crate', 'bigBlock', 'pillar'];
@@ -39,19 +40,42 @@ function drawPiece(scene, o) {
 function drawSpikes(scene, s) {
   const g = scene.add.graphics().fillStyle(SPIKE_RED);
   const flat = s.face === 'top' || s.face === 'bottom';
-  const count = flat ? 5 : 3;
-  const step = (flat ? s.w : s.h) / count;
+  const count = flat ? Math.floor(s.w / 34) : 2;
+  const step = (flat ? s.w : s.h) / count; // room for each spike
+  const base = flat ? 22 : 12; // narrower than step, leaving gaps between spikes
   for (let i = 0; i < count; i++) {
-    const x = s.x + (flat ? i * step : 0), y = s.y + (flat ? 0 : i * step);
-    if (s.face === 'top') g.fillTriangle(x, y + s.h, x + step, y + s.h, x + step / 2, y);
-    if (s.face === 'bottom') g.fillTriangle(x, y, x + step, y, x + step / 2, y + s.h);
-    if (s.face === 'left') g.fillTriangle(x + s.w, y, x + s.w, y + step, x, y + step / 2);
-    if (s.face === 'right') g.fillTriangle(x, y, x, y + step, x + s.w, y + step / 2);
+    const x = s.x + (flat ? i * step + (step - base) / 2 : 0);
+    const y = s.y + (flat ? 0 : i * step + (step - base) / 2);
+    if (s.face === 'top') g.fillTriangle(x, y + s.h, x + base, y + s.h, x + base / 2, y);
+    if (s.face === 'bottom') g.fillTriangle(x, y, x + base, y, x + base / 2, y + s.h);
+    if (s.face === 'left') g.fillTriangle(x + s.w, y, x + s.w, y + base, x, y + base / 2);
+    if (s.face === 'right') g.fillTriangle(x, y, x, y + base, x + s.w, y + base / 2);
   }
+}
+
+// a toothed disc, drawn around its own centre so it can spin
+function drawSaw(scene, o) {
+  const g = scene.add.graphics().setPosition(o.x + SAW_RADIUS, o.y + SAW_RADIUS);
+  const teeth = 10, outline = [];
+  for (let i = 0; i < teeth * 2; i++) {
+    const angle = (i / (teeth * 2)) * Math.PI * 2;
+    const r = i % 2 ? SAW_RADIUS * 0.72 : SAW_RADIUS;
+    outline.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
+  }
+  g.fillStyle(0x6b6f76).lineStyle(2, BLACK);
+  g.fillPoints(outline, true);
+  g.strokePoints(outline, true);
+  g.fillStyle(SPIKE_RED).fillCircle(0, 0, 8);
+  g.lineBetween(-18, 0, 18, 0);
+  return g;
 }
 
 export function createObstacles(scene) {
   return generateArena().map((o) => {
+    if (o.type === 'saw') { // nothing to stand on, it only hurts
+      o.art = drawSaw(scene, o);
+      return o;
+    }
     // moving platforms get a track line showing how far they travel
     if (o.type === 'moving') {
       const y = o.y + o.h / 2, from = o.x + o.w / 2 - MOVE_RANGE, to = from + MOVE_RANGE * 2;
@@ -86,6 +110,16 @@ export function breakPlatform(scene, o) {
 
 export function updateObstacles(scene, dt) {
   for (const o of scene.obstacles) {
+    if (o.type === 'saw') {
+      o.art.rotation += SAW_SPIN * dt;
+      const cx = o.x + SAW_RADIUS, cy = o.y + SAW_RADIUS;
+      for (const f of scene.combatants) {
+        const b = f.physicsZone.body;
+        const near = Math.hypot(cx - Math.max(b.left, Math.min(cx, b.right)), cy - Math.max(b.top, Math.min(cy, b.bottom)));
+        hurt(scene, f, SAW_DAMAGE, near < SAW_RADIUS - 4);
+      }
+      continue;
+    }
     if (o.type === 'moving') {
       const body = o.zone.body;
       if (o.zone.x >= o.homeX + MOVE_RANGE) body.setVelocityX(-MOVE_SPEED);
@@ -106,13 +140,16 @@ export function updateObstacles(scene, dt) {
     if (!s) continue;
     for (const f of scene.combatants) {
       const b = f.physicsZone.body;
-      if (!b.enable || f.hp <= 0 || scene.time.now < (f.spikeSafeUntil || 0)) continue;
-      if (b.right > s.x && b.left < s.x + s.w && b.bottom > s.y && b.top < s.y + s.h) {
-        f.spikeSafeUntil = scene.time.now + SPIKE_SAFE_MS;
-        scene.damage(f, SPIKE_DAMAGE);
-      }
+      hurt(scene, f, SPIKE_DAMAGE, b.right > s.x && b.left < s.x + s.w && b.bottom > s.y && b.top < s.y + s.h);
     }
   }
+}
+
+// damage a fighter touching a hazard, with a short grace period between hits
+function hurt(scene, f, amount, touching) {
+  if (!touching || !f.physicsZone.body.enable || f.hp <= 0 || scene.time.now < (f.spikeSafeUntil || 0)) return;
+  f.spikeSafeUntil = scene.time.now + SPIKE_SAFE_MS;
+  scene.damage(f, amount);
 }
 
 // The black block or breakable platform at this point, if any. Teal platforms let spells through.

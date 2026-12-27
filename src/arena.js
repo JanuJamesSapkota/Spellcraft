@@ -1,10 +1,19 @@
 // arena.js - builds a new random layout each round. Plain data, no Phaser.
-// Rules come from Janu's whiteboard. All numbers are game pixels.
+// The field is split into low, middle and high bands, each with its own limit.
 const ARENA_W = 2400, FLOOR_Y = 620, WALL = 40;
-const MAX_OBSTACLES = 8, GAP = 100, REACH_ACROSS = 180;
+const GAP = 100, REACH_ACROSS = 180;
 const SPAWNS = [300, 1900], SPAWN_CLEAR = 200;
 export const MOVE_RANGE = 150; // moving platforms slide this far each way
-const PLATFORM_H = 32, SPIKE = 14;
+export const SAW_RADIUS = 36;
+const PLATFORM_H = 32, SPIKE = 20;
+
+// level 1 is just above the floor, level 5 is near the top of the screen
+export const BANDS = {
+  low: { levels: [1, 2], max: 7 },
+  mid: { levels: [3, 4], max: 5 },
+  high: { levels: [5], max: 2 }
+};
+export const bandOf = (level) => (level <= 2 ? 'low' : level <= 4 ? 'mid' : 'high');
 
 const BLOCKS = { crate: [80, 80], bigBlock: [160, 80] };
 const PILLAR = [60, 180]; // too tall to jump from the floor
@@ -17,93 +26,106 @@ const footprint = (o) => {
 const gapX = (a, b) => Math.max(0, a.x1 - b.x2, b.x1 - a.x2);
 const gapY = (a, b) => Math.max(0, a.y1 - b.y2, b.y1 - a.y2);
 
-function fits(o, placed) {
-  const f = footprint(o);
-  if (f.x1 < WALL || f.x2 > ARENA_W - WALL) return false;
-  if (SPAWNS.some((s) => f.x2 > s - SPAWN_CLEAR && f.x1 < s + SPAWN_CLEAR)) return false;
-  return placed.every((p) => Math.hypot(gapX(f, footprint(p)), gapY(f, footprint(p))) >= GAP);
-}
-
-function platform(type, x, level, w) {
-  return { type, x, y: FLOOR_Y - level * 100, w, h: PLATFORM_H, level };
-}
-
-// keep trying until the arena is busy enough
 export function generateArena(random = Math.random) {
-  const plan = [];
-  if (random() < 0.6) plan.push('moving'); // first, because it needs the most room
-  plan.push('platform', 'platform'); // steps, so higher pieces can be reached
-  if (random() < 0.6) plan.push('breakable');
-  if (random() < 0.3) plan.unshift('pillar');
-
-  let best = [];
-  for (let i = 0; i < 60 && best.length < 6; i++) {
-    const layout = buildLayout(random, plan);
-    if (layout.length > best.length) best = layout;
-  }
-  return best;
-}
-
-function buildLayout(random, plan) {
   const pick = (list) => list[Math.floor(random() * list.length)];
-  const randomX = () => Math.round(WALL + random() * (ARENA_W - WALL * 2));
+  const between = (a, b) => Math.round(a + random() * (b - a));
   const placed = [];
-  const target = 6 + Math.floor(random() * 3); // 6 to 8
+  const count = { low: 0, mid: 0, high: 0 };
 
-  let step = 0, fails = 0; // which planned piece we're on
-  for (let tries = 0; tries < 3000 && placed.length < target; tries++) {
-    // give each planned piece a few tries, then fill the rest at random
-    if (fails > 60) { step++; fails = 0; }
-    const wanted = plan[step];
-    const type = wanted || pick(['platform', 'platform', 'platform', 'platform', 'breakable', 'moving', 'crate', 'bigBlock']);
-    const before = placed.length;
-    if (wanted) fails++;
-    const x = randomX();
+  const fits = (o) => {
+    if (count[bandOf(o.level)] >= BANDS[bandOf(o.level)].max) return false;
+    const f = footprint(o);
+    if (f.x1 < WALL || f.x2 > ARENA_W - WALL) return false;
+    // spawn points only need clearing near the floor
+    if (o.level <= 2 && SPAWNS.some((s) => f.x2 > s - SPAWN_CLEAR && f.x1 < s + SPAWN_CLEAR)) return false;
+    return placed.every((p) => Math.hypot(gapX(f, footprint(p)), gapY(f, footprint(p))) >= GAP);
+  };
+  const add = (o) => {
+    if (!fits(o)) return null;
+    placed.push(o);
+    count[bandOf(o.level)]++;
+    return o;
+  };
+  const platform = (type, x, level, w) => ({ type, x, y: FLOOR_Y - level * 100, w, h: PLATFORM_H, level });
 
-    if (type === 'pillar') {
-      // A pillar always gets a step on both sides so nobody can be trapped.
-      if (placed.length + 3 > MAX_OBSTACLES || placed.some((p) => p.type === 'pillar')) continue;
-      const left = platform('platform', x, 1, 200);
-      const pillar = { type, x: x + 300, y: FLOOR_Y - PILLAR[1], w: PILLAR[0], h: PILLAR[1] };
-      const right = platform('platform', x + 460, 1, 200);
-      const group = [left, pillar, right];
-      if (group.every((o) => fits(o, placed))) {
-        left.step = right.step = true; // steps never get spikes
-        placed.push(...group);
+  // try to add a platform-like piece at this level, within jumping distance of the level below
+  const addAt = (type, level, support) => {
+    for (let tries = 0; tries < 40; tries++) {
+      const w = type === 'platform' ? pick([200, 280]) : 200;
+      const under = support || (level > 1 &&
+        pick(placed.filter((p) => p.type === 'platform' && p.level === level - 1)));
+      if (level > 1 && !under) return null;
+      let x = between(WALL, ARENA_W - WALL - w);
+      if (under) {
+        const distance = between(75, REACH_ACROSS) + (type === 'moving' ? MOVE_RANGE : 0);
+        x = random() < 0.5 ? under.x - distance - w : under.x + under.w + distance;
       }
-    } else if (BLOCKS[type]) {
-      const [w, h] = BLOCKS[type];
-      const block = { type, x, y: FLOOR_Y - h, w, h };
-      if (fits(block, placed)) placed.push(block);
-    } else {
-      // the planned steps and moving platform are low; the breakable one is a level up
-      const level = wanted === 'breakable' ? 2 : wanted ? 1 : pick([1, 2, 2, 3, 3]);
-      const w = type === 'platform' ? pick([200, 360]) : 200;
-      const o = platform(type, x, level, w);
-      // put higher pieces beside a step, within jumping distance of it
-      const steps = placed.filter((p) => p.type === 'platform' && p.level === level - 1);
-      if (level > 1 && steps.length) {
-        const step = pick(steps);
-        const distance = 75 + random() * (REACH_ACROSS - 75) + (type === 'moving' ? MOVE_RANGE : 0);
-        o.x = Math.round(random() < 0.5 ? step.x - distance - w : step.x + step.w + distance);
+      const o = add(platform(type, x, level, w));
+      if (o) {
+        if (under) under.step = true; // something is climbed from it, so keep it clear
+        return o;
       }
-      // higher platforms need a solid step one level down, close enough to jump from
-      const reachable = level === 1 || placed.some((p) =>
-        p.type === 'platform' && p.level === level - 1 && gapX(footprint(o), footprint(p)) <= REACH_ACROSS);
-      if (reachable && fits(o, placed)) placed.push(o);
     }
-    if (wanted && placed.length > before) { step++; fails = 0; }
+    return null;
+  };
+
+  // 1. a staircase from the floor to the top, so there is always a way up
+  for (let attempt = 0; attempt < 30 && !placed.some((p) => p.level === 5); attempt++) {
+    let under = null;
+    for (let level = 1; level <= 5; level++) {
+      under = addAt('platform', level, under);
+      if (!under) break;
+    }
+  }
+  // bulky pieces go next, while there is still room for them
+  if (random() < 0.35) {
+    for (let tries = 0; tries < 20; tries++) {
+      if (add({ type: 'pillar', x: between(WALL, ARENA_W - 100), y: FLOOR_Y - PILLAR[1], w: PILLAR[0], h: PILLAR[1], level: 1 })) break;
+    }
+  }
+  if (random() < 0.6) {
+    // moving platforms are low or one jump above a low step
+    // one jump above the staircase, or just above the floor
+    if (!addAt('moving', pick([2, 3, 4]))) addAt('moving', 1);
   }
 
-  // spikes are stuck to a platform: top, bottom or a side
+  // 2. a second, shorter route on the other side of the arena
+  let under = null;
+  for (let level = 1; level <= between(2, 3); level++) {
+    under = addAt('platform', level, under);
+    if (!under) break;
+  }
+
+  // 3. special pieces, each in the bands where it suits
+  for (let i = between(1, 2); i > 0; i--) addAt('breakable', pick([2, 3, 4, 4, 5]));
+
+  // saws float between platforms, high enough to walk under
+  let saws = between(1, 2);
+  for (let tries = 0; tries < 80 && saws > 0; tries++) {
+    const level = pick([1, 2, 3]);
+    const size = SAW_RADIUS * 2;
+    const centre = FLOOR_Y - level * 100 - 50;
+    if (add({ type: 'saw', x: between(WALL, ARENA_W - WALL - size), y: centre - SAW_RADIUS, w: size, h: size, level })) saws--;
+  }
+
+  // ground blocks for cover
+  let blocks = between(1, 3);
+  for (let tries = 0; tries < 80 && blocks > 0; tries++) {
+    const type = pick(['crate', 'bigBlock']);
+    const [w, h] = BLOCKS[type];
+    if (add({ type, x: between(WALL, ARENA_W - WALL - w), y: FLOOR_Y - h, w, h, level: 1 })) blocks--;
+  }
+
+  // spikes are stuck to a platform, spread along most of one face
   for (const o of placed) {
-    if (o.type !== 'platform' || o.step || random() > 0.35) continue;
+    if (o.type !== 'platform' || o.step || random() > 0.45) continue;
     // low platforms only get top spikes, or they'd hit people walking underneath
     const face = o.level === 1 ? 'top' : pick(['top', 'bottom', 'left', 'right']);
-    const end = random() < 0.5 ? o.x : o.x + o.w - 70;
+    const span = Math.round(o.w * 0.55); // leaves room to stand on the rest
+    const end = random() < 0.5 ? o.x : o.x + o.w - span;
     o.spikes = {
-      top: { face, x: end, y: o.y - SPIKE, w: 70, h: SPIKE },
-      bottom: { face, x: end, y: o.y + o.h, w: 70, h: SPIKE },
+      top: { face, x: end, y: o.y - SPIKE, w: span, h: SPIKE },
+      bottom: { face, x: end, y: o.y + o.h, w: span, h: SPIKE },
       left: { face, x: o.x - SPIKE, y: o.y, w: SPIKE, h: o.h },
       right: { face, x: o.x + o.w, y: o.y, w: SPIKE, h: o.h }
     }[face];
