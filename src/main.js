@@ -6,6 +6,7 @@ const VIEW_W = 1280, VIEW_H = 720;
 const ARENA_W = 2400, FLOOR_Y = 620, WALL = 40;
 const SPEED = 350, JUMP = 700, GRAVITY = 1800;
 const BOLT_SPEED = 900, FIREBALL_SPEED = 250;
+const KNOCK_FADE = 3; // how quickly a launch loses sideways speed in the air
 const BOLT_KNOCKBACK = 140; // deliberately light push from a Magic Bolt hit
 const LIGHTNING_RANGE = 600;
 const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
@@ -22,7 +23,7 @@ const MAX_FALL_DAMAGE = 40; // keep even extreme falls from instantly defeating 
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
 const DAMAGE = { bolt: 6, fireball: 30, lightning: 14 }; // first balance pass: Bolt is light pressure, Lightning is a heavier directional hit
 const BOLT_COOLDOWN = 0.5; // stops easy-to-draw Magic Bolts being fired continuously
-const BLACK_HOLE_COOLDOWN = 1.25; // gives the powerful pull field a brief pause between casts
+const BLACK_HOLE_COOLDOWN = 3; // seconds to wait AFTER your black hole disappears
 // Spell categories make aiming behaviour explicit and easy to extend later.
 const SPELL_TYPES = { line: 'projectile', circle: 'projectile', zigzag: 'projectile', spiral: 'field' };
 // Temporarily disable post-drawing charge times; drawing the gesture is already the commitment.
@@ -314,11 +315,10 @@ class Arena extends Phaser.Scene {
     this.strokeLine = this.add.graphics().setScrollFactor(0);
     this.message = this.add.text(20, 20, 'Draw a line, circle, zigzag or spiral', { fontSize: '24px' }).setScrollFactor(0);
 
+    this.cooldownText = this.add.text(20, 52, '', { fontSize: '18px', color: '#afa9ec' }).setScrollFactor(0);
+
     this.input.on('pointerdown', (ptr) => {
       this.stroke = [{ x: ptr.x, y: ptr.y }];
-      // Remember when this gesture began. Otherwise a slow spiral drawn during
-      // the black-hole cooldown could finish after the timer and bypass the lockout.
-      this.strokeStartedAt = this.time.now;
     });
     this.input.on('pointermove', (ptr) => {
       if (!this.stroke) return;
@@ -329,18 +329,10 @@ class Arena extends Phaser.Scene {
     const finish = (ptr = this.input.activePointer) => {
       if (!this.stroke) return;
       const shape = classify(this.stroke);
-      // Enforce the black-hole cooldown from the beginning of the next gesture,
-      // not just its release. Give clear feedback instead of silently ignoring it.
-      if (shape === 'spiral' && this.strokeStartedAt < (this.player.nextBlackHoleAt || 0)) {
-        this.message.setText('Black hole recharging');
-      } else {
-        // Capture the cursor direction at release, separately from the gesture shape.
-        // This lets directional spells be drawn in one direction but aimed another.
-        const aim = this.getCursorDirection(this.player, ptr);
-        this.startCast(shape, this.stroke, this.player, aim);
-      }
+      // Capture the cursor direction at release, separately from the gesture shape.
+      // This lets directional spells be drawn in one direction but aimed another.
+      this.startCast(shape, this.stroke, this.player, this.getCursorDirection(this.player, ptr));
       this.stroke = null;
-      this.strokeStartedAt = null;
       this.strokeLine.clear();
     };
     this.input.on('pointerup', finish);
@@ -493,7 +485,10 @@ class Arena extends Phaser.Scene {
     // firing rhythm without slowing down the other, harder-to-draw gestures.
     if (shape === 'line' && this.time.now < (caster.nextBoltAt || 0)) return;
     // Black holes are powerful area control, so prevent them being placed back-to-back.
-    if (shape === 'spiral' && this.time.now < (caster.nextBlackHoleAt || 0)) return;
+    if (shape === 'spiral' && this.time.now < (caster.nextBlackHoleAt || 0)) {
+      if (caster === this.player) this.message.setText('Black hole recharging');
+      return;
+    }
     if (!shape) {
       if (caster === this.player) this.message.setText('Not recognised');
       return;
@@ -504,7 +499,7 @@ class Arena extends Phaser.Scene {
       ? stroke.map((p) => ({ x: p.x, y: p.y }))
       : stroke.map((p) => ({ x: p.x + this.cameras.main.scrollX, y: p.y + this.cameras.main.scrollY }));
     if (shape === 'line') caster.nextBoltAt = this.time.now + BOLT_COOLDOWN * 1000;
-    if (shape === 'spiral') caster.nextBlackHoleAt = this.time.now + BLACK_HOLE_COOLDOWN * 1000;
+    if (shape === 'spiral') caster.nextBlackHoleAt = this.time.now + (SPHERE_TIME + BLACK_HOLE_COOLDOWN) * 1000;
     const castState = { shape, points, time: 0, type: SPELL_TYPES[shape], caster, aim };
     if (caster === this.player) {
       this.casting = castState;
@@ -557,21 +552,23 @@ class Arena extends Phaser.Scene {
     const aim = SPELL_TYPES[shape] === 'projectile'
       ? (suppliedAim || this.getCursorDirection(caster))
       : null;
+    // Only your own spells are announced, so the AI can't overwrite your messages.
+    const announce = (text) => { if (caster === this.player) this.message.setText(text); };
     if (shape === 'line') {
       this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20, aim, caster);
       this.projectiles[this.projectiles.length - 1].knockback = 'bolt';
-      this.message.setText('Magic bolt!');
+      announce('Magic bolt!');
     } else if (shape === 'circle') {
       this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED, DAMAGE.fireball, 26, aim, caster);
       this.projectiles[this.projectiles.length - 1].knockback = 'fireball';
-      this.message.setText('Fireball!');
+      announce('Fireball!');
     } else if (shape === 'zigzag') {
       this.lightning(aim, caster);
-      this.message.setText('Lightning!');
+      announce('Lightning!');
     } else if (shape === 'spiral') {
       // Each black hole remembers its caster so it can pull opponents without affecting its owner.
       this.pullSphere(stroke, caster);
-      this.message.setText('Pull sphere!');
+      announce('Black hole!');
     }
   }
 
@@ -674,6 +671,7 @@ class Arena extends Phaser.Scene {
       if (nearestSphere) {
         pulled = true;
         this.pulledCombatants.add(fighter);
+        fighter.kbX = 0; // the black hole cancels any launch in progress
         const dx = nearestSphere.x - fighter.physicsZone.x;
         const dy = nearestSphere.y - fighter.physicsZone.y;
         const distance = Math.hypot(dx, dy);
@@ -712,6 +710,15 @@ class Arena extends Phaser.Scene {
     }
   }
 
+  // Walking sets horizontal speed every frame, so a launch is stored separately
+  // and added on top. It fades in the air and stops quickly after landing.
+  fadeKnockback(figure, dt) {
+    const body = figure.physicsZone.body;
+    const landed = body.blocked.down && body.velocity.y >= 0;
+    figure.kbX = (figure.kbX || 0) * Math.exp(-(landed ? 15 : KNOCK_FADE) * dt);
+    if (Math.abs(figure.kbX) < 5) figure.kbX = 0;
+  }
+
   update(time, delta) {
     // The result overlay owns input once a match has ended.
     if (this.gameOver) return;
@@ -728,12 +735,16 @@ class Arena extends Phaser.Scene {
     if (dir !== 0) this.facing = dir;
 
     // Player movement and jumping now use the same Arcade gravity as the dummies.
-    playerBody.setVelocityX(dir * SPEED);
+    this.fadeKnockback(p, dt);
+    playerBody.setVelocityX(dir * SPEED + p.kbX);
     if (this.keys.W.isDown && playerBody.blocked.down) {
       playerBody.setVelocityY(-JUMP);
     }
     this.syncFigureToPhysics(p);
     for (const d of this.dummies) this.syncFigureToPhysics(d);
+
+    const wait = Math.ceil(((p.nextBlackHoleAt || 0) - this.time.now) / 1000);
+    this.cooldownText.setText(wait > 0 ? `Black hole: ${wait}s` : 'Black hole: ready');
 
     this.updateCast(dt, this.player);
     if (this.aiEnabled) this.updateCast(dt, this.ai);
@@ -751,14 +762,17 @@ class Arena extends Phaser.Scene {
         this.damage(hit, thing.damage);
         if (thing.knockback === 'fireball') {
           // Fireball knockback follows the shot direction, with an added upward launch.
+          // Push away from where the fireball struck, ready for an explosion later.
+          hit.kbX = (Math.sign(hit.physicsZone.x - thing.x) || Math.sign(thing.directionX)) * KNOCKBACK;
           hit.physicsZone.body.setVelocity(
-            thing.directionX * KNOCKBACK,
+            hit.kbX,
             thing.vy < 0 ? thing.vy * 0.35 - KNOCKUP : -KNOCKUP
           );
         } else if (thing.knockback === 'bolt') {
           // Magic Bolt gives only a small directional nudge, unlike the heavy Fireball launch.
+          hit.kbX = thing.directionX * BOLT_KNOCKBACK;
           hit.physicsZone.body.setVelocity(
-            thing.directionX * BOLT_KNOCKBACK,
+            hit.kbX,
             thing.directionY * BOLT_KNOCKBACK
           );
         }
@@ -794,7 +808,8 @@ class Arena extends Phaser.Scene {
       // Do not let normal AI movement overwrite the pull force. The black hole
       // temporarily owns both axes while the opponent is inside its attraction.
       if (!this.pulledCombatants?.has(this.ai)) {
-        aiBody.setVelocityX(decision.move * SPEED * 0.78);
+        this.fadeKnockback(this.ai, dt);
+        aiBody.setVelocityX(decision.move * SPEED * 0.78 + this.ai.kbX);
         if (decision.jump) aiBody.setVelocityY(-JUMP * 0.9);
       }
       this.syncFigureToPhysics(this.ai);
@@ -830,7 +845,3 @@ new Phaser.Game({
   },
   scene: [Home, Arena]
 });
-
-// Start at the menu; Dummy Testing is the entry point to the existing arena.
-const game = Phaser.GAMES[0];
-game.scene.start('Home');

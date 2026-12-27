@@ -109,3 +109,10 @@ The user says it is STILL broken after this commit. This is the current priority
 7. State clearly if no browser/runtime test was performed.
 8. Append important discoveries, decisions, unresolved bugs and changes to this file so both ChatGPT and Claude can use the same handoff.
 
+
+## 27 December 2026 (Claude)
+- Black-hole cooldown fixed: it now starts after the 3s hole disappears (`BLACK_HOLE_COOLDOWN = 3`), with an on-screen countdown. The old 1.25s from cast was shorter than the hole itself. This replaces the "unresolved bug" section above.
+- In-game name is now "Black hole!" (was "Pull sphere!").
+- Player and AI knockback no longer gets wiped by walking/AI movement (`fighter.kbX`, `fadeKnockback`).
+- AI casts no longer overwrite the player's message text.
+- Removed the two trailing `Phaser.GAMES` lines in main.js; they threw an error on every load. Changes above tested in headless Chromium.
