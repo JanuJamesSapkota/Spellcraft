@@ -125,3 +125,4 @@ The user says it is STILL broken after this commit. This is the current priority
 - Teal = jumpable, spells pass. Black = solid, stops spells. Background is now light grey.
 - Arena update: low (levels 1-2, max 7), mid (3-4, max 5) and high (5, max 2) bands; a staircase to the top is always built; floating spinning saws (20 damage); spikes are bigger and spread over 55% of a platform face.
 - AI now routes across platforms to reach the player (`src/aiMove.js`). It doesn't yet dodge saws or bottom/side spikes.
+- Black solid platforms (never climbing steps, level 2+), small blocks on some platforms, and a player-sized wall replaces the big block. Pillars stay on the floor only.

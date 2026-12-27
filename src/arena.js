@@ -15,7 +15,8 @@ export const BANDS = {
 };
 export const bandOf = (level) => (level <= 2 ? 'low' : level <= 4 ? 'mid' : 'high');
 
-const BLOCKS = { crate: [80, 80], bigBlock: [160, 80] };
+const BLOCKS = { crate: [80, 80], wall: [44, 96] }; // wall is player-sized
+const TOP_BLOCK = 48; // small block that sits on a platform
 const PILLAR = [60, 180]; // too tall to jump from the floor
 
 // the space an obstacle takes up (moving platforms sweep sideways)
@@ -126,14 +127,38 @@ export function generateArena(random = Math.random) {
   // ground blocks for cover
   let blocks = between(1, 3);
   for (let tries = 0; tries < 80 && blocks > 0; tries++) {
-    const type = pick(['crate', 'bigBlock']);
+    const type = pick(['crate', 'wall']);
     const [w, h] = BLOCKS[type];
     if (add({ type, x: between(WALL, ARENA_W - WALL - w), y: FLOOR_Y - h, w, h, level: 1 })) blocks--;
   }
 
+  // Some platforms are solid black. Never ones you need for climbing, and never
+  // floor-level ones, so you can always still walk underneath.
+  for (const o of placed) {
+    // not if it hangs over another platform, or you'd hit your head jumping from it
+    const overhangs = placed.some((p) => p !== o && p.y > o.y && p.y - o.y <= 200 &&
+      gapX(footprint(o), footprint(p)) < 60);
+    if (o.type === 'platform' && !o.step && o.level >= 2 && !overhangs && random() < 0.6) o.type = 'solidPlatform';
+  }
+
+  // small blocks on top of some platforms, at one end. Pillars never go up here.
+  let onTop = between(1, 3);
+  for (const host of [...placed]) {
+    if (!onTop || !['platform', 'solidPlatform'].includes(host.type) || host.step) continue;
+    if (host.level > 4 || random() > 0.6) continue;
+    const x = random() < 0.5 ? host.x : host.x + host.w - TOP_BLOCK;
+    const block = { type: 'topBlock', x, y: host.y - TOP_BLOCK, w: TOP_BLOCK, h: TOP_BLOCK, level: host.level };
+    const clear = placed.every((p) => p === host ||
+      Math.hypot(gapX(footprint(block), footprint(p)), gapY(footprint(block), footprint(p))) >= GAP);
+    if (!clear) continue;
+    host.hasBlock = true;
+    placed.push(block);
+    onTop--;
+  }
+
   // spikes are stuck to a platform, spread along most of one face
   for (const o of placed) {
-    if (o.type !== 'platform' || o.step || random() > 0.45) continue;
+    if (!['platform', 'solidPlatform'].includes(o.type) || o.step || o.hasBlock || random() > 0.45) continue;
     // low platforms only get top spikes, or they'd hit people walking underneath
     const face = o.level === 1 ? 'top' : pick(['top', 'bottom', 'left', 'right']);
     const span = Math.round(o.w * 0.55); // leaves room to stand on the rest

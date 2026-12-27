@@ -80,6 +80,7 @@ export function navigate(memory, { surfaces, x, feet, grounded, playerX, playerF
   if (next.solid && takeOff > next.x1 - 40 && takeOff < next.x2 + 40) {
     takeOff = x < (next.x1 + next.x2) / 2 ? next.x1 - 40 : next.x2 + 40;
   }
+  takeOff = clamp(takeOff, here.x1 - 12, here.x2 + 12); // never walk off to line up
   if (Math.abs(x - takeOff) > 30) return { move: toward(x, takeOff), jump: false };
   memory.jumpingTo = next;
   return { move: toward(x, landingX(next, x)), jump: true };

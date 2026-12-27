@@ -843,7 +843,7 @@ class Arena extends Phaser.Scene {
         if (route?.jump) aiBody.setVelocityY(-JUMP);
         // hop when walking into a block
         const stuck = isGrounded(aiBody) && (aiBody.blocked.left || aiBody.blocked.right);
-        if (stuck && !route) aiBody.setVelocityY(-JUMP);
+        if (stuck && !route?.jump) aiBody.setVelocityY(-JUMP);
         else if (decision.jump) aiBody.setVelocityY(-JUMP * 0.9);
       }
       this.syncFigureToPhysics(this.ai);

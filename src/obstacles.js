@@ -6,7 +6,8 @@ const SPIKE_DAMAGE = 15, SPIKE_SAFE_MS = 1000; // short grace period between spi
 const SAW_DAMAGE = 20, SAW_SPIN = 7; // spin in radians per second
 const BREAK_AFTER = 2; // seconds of standing
 const MOVE_SPEED = 90;
-const SOLID = ['crate', 'bigBlock', 'pillar'];
+const SOLID = ['crate', 'wall', 'pillar', 'topBlock', 'solidPlatform'];
+const ON_FLOOR = ['crate', 'wall', 'pillar'];
 
 export const isGrounded = (body) => body.blocked.down || body.touching.down;
 
@@ -183,7 +184,7 @@ export function surfacesFor(scene, floorY, minX, maxX) {
 // highest solid surface at x, so practice dummies don't spawn inside a block
 export function surfaceAt(scene, x, floorY) {
   const tops = scene.obstacles
-    .filter((o) => SOLID.includes(o.type) && x + 22 > o.x && x - 22 < o.x + o.w)
+    .filter((o) => ON_FLOOR.includes(o.type) && x + 22 > o.x && x - 22 < o.x + o.w)
     .map((o) => o.y);
   return Math.min(floorY, ...tops);
 }
