@@ -163,6 +163,23 @@ export function obstacleAt(scene, x, y, radius) {
   });
 }
 
+// Everything the AI can stand on right now. Pillars split the floor in two.
+export function surfacesFor(scene, floorY, minX, maxX) {
+  const live = scene.obstacles.filter((o) => o.type !== 'saw' && !o.broken);
+  const surfaces = live.map((o) => {
+    const x1 = o.zone.x - o.w / 2;
+    const top = o.spikes?.face === 'top' ? [o.spikes.x, o.spikes.x + o.spikes.w] : null;
+    return { x1, x2: x1 + o.w, y: o.y, solid: SOLID.includes(o.type), spikes: top };
+  });
+  let from = minX;
+  for (const pillar of live.filter((o) => o.type === 'pillar').sort((a, b) => a.x - b.x)) {
+    surfaces.push({ x1: from, x2: pillar.x, y: floorY });
+    from = pillar.x + pillar.w;
+  }
+  surfaces.push({ x1: from, x2: maxX, y: floorY });
+  return surfaces;
+}
+
 // highest solid surface at x, so practice dummies don't spawn inside a block
 export function surfaceAt(scene, x, floorY) {
   const tops = scene.obstacles

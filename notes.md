@@ -124,3 +124,4 @@ The user says it is STILL broken after this commit. This is the current priority
 - `src/obstacles.js` draws it and handles moving, breakable (2s standing or a spell) and spiked platforms (15 damage).
 - Teal = jumpable, spells pass. Black = solid, stops spells. Background is now light grey.
 - Arena update: low (levels 1-2, max 7), mid (3-4, max 5) and high (5, max 2) bands; a staircase to the top is always built; floating spinning saws (20 damage); spikes are bigger and spread over 55% of a platform face.
+- AI now routes across platforms to reach the player (`src/aiMove.js`). It doesn't yet dodge saws or bottom/side spikes.
