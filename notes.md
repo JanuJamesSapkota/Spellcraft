@@ -117,3 +117,4 @@ The user says it is STILL broken after this commit. This is the current priority
 - AI casts no longer overwrite the player's message text.
 - Removed the two trailing `Phaser.GAMES` lines in main.js; they threw an error on every load. Changes above tested in headless Chromium.
 - Correction from Janu: "cooldown" meant an interruptible cast time, not a recharge. Black Hole now has a 0.6s cast (`CAST_TIME.spiral`), one active hole per caster, and no recharge. The countdown is removed.
+- Fall damage threshold raised from 550 to 950: a normal jump (lands at 700) was costing 6 HP.

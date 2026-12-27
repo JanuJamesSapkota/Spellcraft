@@ -17,7 +17,7 @@ const MAX_HP = 100, RESPAWN_MS = 2000;
 const KNOCKBACK = 450; // horizontal launch speed from a fireball hit
 const KNOCKUP = 600; // upward launch speed; negative y is upwards
 // A landing only hurts when a figure hits the floor with enough downward speed.
-const FALL_DAMAGE_THRESHOLD = 550; // minimum downward speed (px/s) before landing hurts
+const FALL_DAMAGE_THRESHOLD = 950; // above a normal jump (lands at 700); only big falls hurt
 const FALL_DAMAGE_SCALE = 0.04; // damage per px/s above the threshold
 const MAX_FALL_DAMAGE = 40; // keep even extreme falls from instantly defeating a full-health figure
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
