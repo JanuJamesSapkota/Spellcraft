@@ -36,8 +36,8 @@ export function generateArena(random = Math.random) {
     if (count[bandOf(o.level)] >= BANDS[bandOf(o.level)].max) return false;
     const f = footprint(o);
     if (f.x1 < WALL || f.x2 > ARENA_W - WALL) return false;
-    // spawn points only need clearing near the floor
-    if (o.level <= 2 && SPAWNS.some((s) => f.x2 > s - SPAWN_CLEAR && f.x1 < s + SPAWN_CLEAR)) return false;
+    // only floor-level pieces need to stay clear of the spawn points
+    if (o.level === 1 && SPAWNS.some((s) => f.x2 > s - SPAWN_CLEAR && f.x1 < s + SPAWN_CLEAR)) return false;
     return placed.every((p) => Math.hypot(gapX(f, footprint(p)), gapY(f, footprint(p))) >= GAP);
   };
   const add = (o) => {
@@ -69,22 +69,37 @@ export function generateArena(random = Math.random) {
     return null;
   };
 
+  // A pillar is too tall to jump, so it only spawns with a step on BOTH sides.
+  if (random() < 0.35) {
+    for (let tries = 0; tries < 60; tries++) {
+      const x = between(WALL + 300, ARENA_W - WALL - 360);
+      const before = placed.length, lowBefore = count.low;
+      const left = add(platform('platform', x - 300, 1, 200));
+      const pillar = left && add({ type: 'pillar', x, y: FLOOR_Y - PILLAR[1], w: PILLAR[0], h: PILLAR[1], level: 1 });
+      const right = pillar && add(platform('platform', x + PILLAR[0] + 100, 1, 200));
+      if (right) {
+        left.step = right.step = true; // no spikes on the steps
+        break;
+      }
+      placed.length = before; // didn't all fit, so take them back
+      count.low = lowBefore;
+    }
+  }
   // 1. a staircase from the floor to the top, so there is always a way up
   for (let attempt = 0; attempt < 30 && !placed.some((p) => p.level === 5); attempt++) {
+    const before = placed.length, saved = { ...count };
     let under = null;
     for (let level = 1; level <= 5; level++) {
       under = addAt('platform', level, under);
       if (!under) break;
     }
-  }
-  // bulky pieces go next, while there is still room for them
-  if (random() < 0.35) {
-    for (let tries = 0; tries < 20; tries++) {
-      if (add({ type: 'pillar', x: between(WALL, ARENA_W - 100), y: FLOOR_Y - PILLAR[1], w: PILLAR[0], h: PILLAR[1], level: 1 })) break;
+    if (!under) { // didn't reach the top: remove the half-built stairs and retry
+      placed.length = before;
+      Object.assign(count, saved);
     }
   }
+  // bulky pieces go next, while there is still room for them
   if (random() < 0.6) {
-    // moving platforms are low or one jump above a low step
     // one jump above the staircase, or just above the floor
     if (!addAt('moving', pick([2, 3, 4]))) addAt('moving', 1);
   }
