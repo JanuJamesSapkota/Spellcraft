@@ -23,11 +23,10 @@ const MAX_FALL_DAMAGE = 40; // keep even extreme falls from instantly defeating 
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
 const DAMAGE = { bolt: 6, fireball: 30, lightning: 14 }; // first balance pass: Bolt is light pressure, Lightning is a heavier directional hit
 const BOLT_COOLDOWN = 0.5; // stops easy-to-draw Magic Bolts being fired continuously
-const BLACK_HOLE_COOLDOWN = 3; // seconds to wait AFTER your black hole disappears
 // Spell categories make aiming behaviour explicit and easy to extend later.
 const SPELL_TYPES = { line: 'projectile', circle: 'projectile', zigzag: 'projectile', spiral: 'field' };
-// Temporarily disable post-drawing charge times; drawing the gesture is already the commitment.
-const CAST_TIME = { line: 0, zigzag: 0, spiral: 0, circle: 0 }; // seconds
+// Only Black Hole charges up after drawing; a hit during the charge cancels it.
+const CAST_TIME = { line: 0, zigzag: 0, spiral: 0.6, circle: 0 }; // seconds
 
 // Home is the first scene players see. It keeps the menu deliberately simple
 // while giving each planned game mode a clear place in the navigation.
@@ -315,8 +314,6 @@ class Arena extends Phaser.Scene {
     this.strokeLine = this.add.graphics().setScrollFactor(0);
     this.message = this.add.text(20, 20, 'Draw a line, circle, zigzag or spiral', { fontSize: '24px' }).setScrollFactor(0);
 
-    this.cooldownText = this.add.text(20, 52, '', { fontSize: '18px', color: '#afa9ec' }).setScrollFactor(0);
-
     this.input.on('pointerdown', (ptr) => {
       this.stroke = [{ x: ptr.x, y: ptr.y }];
     });
@@ -484,9 +481,9 @@ class Arena extends Phaser.Scene {
     // A short per-fighter cooldown gives the easy straight-line spell a real
     // firing rhythm without slowing down the other, harder-to-draw gestures.
     if (shape === 'line' && this.time.now < (caster.nextBoltAt || 0)) return;
-    // Black holes are powerful area control, so prevent them being placed back-to-back.
-    if (shape === 'spiral' && this.time.now < (caster.nextBlackHoleAt || 0)) {
-      if (caster === this.player) this.message.setText('Black hole recharging');
+    // One black hole each at a time, so they can't be chained to trap someone.
+    if (shape === 'spiral' && this.spheres.some((sphere) => sphere.owner === caster)) {
+      if (caster === this.player) this.message.setText('Black hole still active');
       return;
     }
     if (!shape) {
@@ -499,7 +496,6 @@ class Arena extends Phaser.Scene {
       ? stroke.map((p) => ({ x: p.x, y: p.y }))
       : stroke.map((p) => ({ x: p.x + this.cameras.main.scrollX, y: p.y + this.cameras.main.scrollY }));
     if (shape === 'line') caster.nextBoltAt = this.time.now + BOLT_COOLDOWN * 1000;
-    if (shape === 'spiral') caster.nextBlackHoleAt = this.time.now + (SPHERE_TIME + BLACK_HOLE_COOLDOWN) * 1000;
     const castState = { shape, points, time: 0, type: SPELL_TYPES[shape], caster, aim };
     if (caster === this.player) {
       this.casting = castState;
@@ -742,9 +738,6 @@ class Arena extends Phaser.Scene {
     }
     this.syncFigureToPhysics(p);
     for (const d of this.dummies) this.syncFigureToPhysics(d);
-
-    const wait = Math.ceil(((p.nextBlackHoleAt || 0) - this.time.now) / 1000);
-    this.cooldownText.setText(wait > 0 ? `Black hole: ${wait}s` : 'Black hole: ready');
 
     this.updateCast(dt, this.player);
     if (this.aiEnabled) this.updateCast(dt, this.ai);
