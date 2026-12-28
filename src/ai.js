@@ -52,6 +52,9 @@ export function updateAIController(controller, observation, dt) {
   const dy = observation.playerY - observation.y;
   const distance = Math.hypot(dx, dy);
 
+  // While the player is stuck in our Black Hole, fire much faster.
+  if (observation.playerInAISphere) controller.attackTimer = Math.min(controller.attackTimer, 0.5);
+
   // Choose a spell from the current situation (health, range, height, whether
   // the player is pinned or charging). Returning null means hold fire this tick.
   // Incoming shots may trigger an early decision only when they are in one
@@ -70,6 +73,7 @@ export function updateAIController(controller, observation, dt) {
         : spell === 'repel' ? 0.8
         : spell === 'zigzag' ? 1.9 : 1.65;
       controller.attackTimer += Math.random() * 0.4;
+      if (observation.playerInAISphere && spell === 'circle') controller.attackTimer = 0.5;
       if (spell === 'aegis' || spell === 'repel') {
         controller.defenseTimer = 1.1;
       }
@@ -143,18 +147,14 @@ function chooseSpell(o, distance, verticalGap, pullTarget, incoming) {
   if (incoming && incoming.timeToImpact >= 0.5 && incoming.timeToImpact <= 1.1) return 'aegis';
 
   // 1. Interrupt a charging Black Hole with the instant strike.
-  if (o.playerCasting && distance <= 600) return 'zigzag';
+  if (o.playerCasting && !o.playerInAISphere && distance <= 600) return 'zigzag';
 
   // 0. Hazard pull: whenever a Black Hole is free and a saw or spike is in
   // reach of the player, cast it on the hazard to drag them into it.
   if (!o.blackHoleActive && pullTarget && distance < 760) return 'spiral';
 
   // 2. Player is pinned inside our Black Hole: spam damage while they're stuck.
-  if (o.playerInAISphere) {
-    if (distance <= 600 && level) return 'zigzag';
-    if (distance >= 170 && distance <= 520) return 'circle';
-    return 'line';
-  }
+  if (o.playerInAISphere) return 'circle';
 
   // 3. Black Hole, one at a time. Defensive when they're closing in or the AI
   // is low; offensive (stun-lock) when they're standing still and the AI is healthy.
@@ -165,7 +165,7 @@ function chooseSpell(o, distance, verticalGap, pullTarget, incoming) {
 
   // 4. Close range: instant Lightning when the player is low, since it can
   // finish them. Otherwise fall through to Fireball below.
-  if (distance <= 260 && lowPlayer) return 'zigzag';
+  if (distance <= 260 && o.playerHp <= 30) return 'zigzag';
 
   // 5. Mid range: Fireball for damage. Low-HP players get a Magic Bolt poke
   // when they aren't level, since Fireball is too slow to finish them.
