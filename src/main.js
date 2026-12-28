@@ -35,11 +35,9 @@ const SPELL_CATEGORIES = {
   line: 'offensive', circle: 'offensive', zigzag: 'offensive',
   spiral: 'control', aegis: 'defensive', repel: 'defensive'
 };
-// Casts are interruptible. Aegis gets a short wind-up like Black Hole.
-// Aegis has a quick 0.3s wind-up so it can answer incoming pressure without being instant.
-const CAST_TIME = { line: 0, zigzag: 0, spiral: 1.2, circle: 0, aegis: 0.3 };
+// Casts are interruptible. Black Hole's wind-up is slightly shorter; Aegis has a 0.4s defensive wind-up.
+const CAST_TIME = { line: 0, zigzag: 0, spiral: 1.0, circle: 0, aegis: 0.4 };
 const AEGIS_TIME = 2.5, AEGIS_RADIUS = 76, AEGIS_HITS = 3; // absorbs up to three hostile projectiles
-const AEGIS_RECHARGE = 2; // recovery after the field expires or breaks
 
 // Home is the first scene players see. It keeps the menu deliberately simple
 // while giving each planned game mode a clear place in the navigation.
@@ -528,10 +526,6 @@ class Arena extends Phaser.Scene {
         if (caster === this.player) this.message.setText('Aegis already active');
         return;
       }
-      if (this.time.now < (caster.nextAegisAt || 0)) {
-        if (caster === this.player) this.message.setText('Aegis recharging');
-        return;
-      }
     }
     if (shape === 'spiral' && this.spheres.some((sphere) => sphere.owner === caster)) {
       if (caster === this.player) this.message.setText('Black hole still active');
@@ -887,7 +881,6 @@ class Arena extends Phaser.Scene {
       field.timeLeft -= dt;
       field.visual.setPosition(field.owner.x, field.owner.y - 48);
       if (field.timeLeft <= 0 || field.owner.hp <= 0) {
-        field.owner.nextAegisAt = this.time.now + AEGIS_RECHARGE * 1000;
         field.visual.destroy();
         return false;
       }
@@ -907,7 +900,6 @@ class Arena extends Phaser.Scene {
         shield.hitsRemaining -= 1;
         thing.destroy();
         if (shield.hitsRemaining <= 0) {
-          shield.owner.nextAegisAt = this.time.now + AEGIS_RECHARGE * 1000;
           shield.visual.destroy();
           this.aegisFields = this.aegisFields.filter((field) => field !== shield);
         }
