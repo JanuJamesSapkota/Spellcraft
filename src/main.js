@@ -322,7 +322,7 @@ class Arena extends Phaser.Scene {
     this.castBar = this.add.rectangle(0, 0, 50, 5, 0xef9f27).setOrigin(0, 0.5).setVisible(false);
     // The opponent gets its own world-space bar so its Black Hole charge is readable too.
     this.aiCastBarBack = this.add.rectangle(0, 0, 52, 7, 0x552b2b).setVisible(false);
-    this.aiCastBar = this.add.rectangle(0, 0, 50, 5, 0xe45b5b)
+    this.aiCastBar = this.add.rectangle(0, 0, 50, 5, 0xef9f27)
       .setOrigin(0, 0.5).setVisible(false);
     // setScrollFactor(0) keeps these fixed on screen when the camera moves
     this.strokeLine = this.add.graphics().setScrollFactor(0);
