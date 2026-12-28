@@ -320,6 +320,10 @@ class Arena extends Phaser.Scene {
     this.casting = null; // player's spell that is charging up
     this.aiCasting = null; // opponent has its own cast so both sides can act independently
     this.castBar = this.add.rectangle(0, 0, 50, 5, 0xef9f27).setOrigin(0, 0.5).setVisible(false);
+    // The opponent gets its own world-space bar so its Black Hole charge is readable too.
+    this.aiCastBarBack = this.add.rectangle(0, 0, 52, 7, 0x552b2b).setVisible(false);
+    this.aiCastBar = this.add.rectangle(0, 0, 50, 5, 0xe45b5b)
+      .setOrigin(0, 0.5).setVisible(false);
     // setScrollFactor(0) keeps these fixed on screen when the camera moves
     this.strokeLine = this.add.graphics().setScrollFactor(0);
     this.message = this.add.text(20, 20, 'Draw a line, circle, zigzag or spiral', { fontSize: '24px', color: '#1b1d22' }).setScrollFactor(0);
@@ -521,7 +525,12 @@ class Arena extends Phaser.Scene {
   updateCast(dt, caster = this.player) {
     const c = caster === this.player ? this.casting : this.aiCasting;
     if (!c) {
-      if (caster === this.player) this.castBar.setVisible(false);
+      if (caster === this.player) {
+        this.castBar.setVisible(false);
+      } else {
+        this.aiCastBarBack.setVisible(false);
+        this.aiCastBar.setVisible(false);
+      }
       return;
     }
     c.time += dt;
@@ -532,6 +541,8 @@ class Arena extends Phaser.Scene {
         this.castBar.setVisible(false);
       } else {
         this.aiCasting = null;
+        this.aiCastBarBack.setVisible(false);
+        this.aiCastBar.setVisible(false);
       }
       this.cast(c.shape, c.points, caster, c.aim);
       return;
@@ -539,6 +550,13 @@ class Arena extends Phaser.Scene {
     if (caster === this.player) {
       this.castBar.setPosition(this.player.x - 25, this.player.y - 124).setVisible(true);
       this.castBar.scaleX = c.time / needed;
+    } else {
+      // Keep the opponent's progress bar above its head and fill it as the cast charges.
+      const barX = caster.x - 25;
+      const barY = caster.y - 124;
+      this.aiCastBarBack.setPosition(barX, barY).setVisible(true);
+      this.aiCastBar.setPosition(barX + 1, barY).setVisible(true);
+      this.aiCastBar.scaleX = Phaser.Math.Clamp(c.time / needed, 0, 1);
     }
   }
 
