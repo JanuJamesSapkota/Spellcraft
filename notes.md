@@ -182,3 +182,9 @@ The user says it is STILL broken after this commit. This is the current priority
 - Spell delivery categories are Offensive, Defensive and Control. Black Hole and Aegis use the Control delivery category; Repel is Defensive. No separate spell menu or alternate casting system was introduced.
 - Added basic rule-based AI reactions: it can attempt Repel against an imminent projectile or begin Aegis when it has enough warning. Fireball's AI-generated circle is drawn ahead of the caster so it is not mistaken for Aegis.
 - Aegis duration, radius, two-hit durability and 2-second recovery are initial balance values for playtesting. Repel is checked before the Magic Bolt cooldown so defensive timing is never blocked by offensive rate limiting. Runtime/browser testing has not yet been performed.
+
+
+## 28 December 2026 (ChatGPT) — Fix AI repeated Fireball firing
+- Fixed a regression introduced with defensive projectile reactions: the AI attack condition allowed any detected incoming projectile to bypass the normal attack cooldown. When the defensive selector did not return Aegis or Repel, ordinary attacks such as Fireball could be selected repeatedly while the same projectile remained in the detection window.
+- Early decisions are now allowed only inside the defined Repel/Aegis reaction windows, with a separate 1.1-second defensive reaction timer. Normal offensive spell choices remain governed by the standard attack timer.
+- Runtime match testing has not yet been performed.
