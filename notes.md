@@ -196,3 +196,9 @@ The user says it is STILL broken after this commit. This is the current priority
 - Below a 45px/s pull-speed threshold, normal movement and gravity resume, so fighters at the outer edge are not suspended in place.
 - Aegis interactions, hazard damage, Black Hole lifetime and visual radius are unchanged.
 - Runtime/browser testing has not yet been performed.
+
+
+## 28 December 2026 (ChatGPT) — Aegis cast-time adjustment
+- Reduced Aegis's interruptible casting time from 0.5 seconds to 0.3 seconds so the defensive field comes out faster.
+- Aegis duration (2.5s), radius, two-projectile capacity, one-active-field limit and 2-second recovery are unchanged.
+- Runtime/browser testing has not yet been performed.
