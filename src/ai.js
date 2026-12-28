@@ -45,17 +45,21 @@ export function updateAIController(controller, observation, dt) {
   let spell = null;
   // Nearest saw or spike within pull range of the player, if any.
   const pullTarget = findHazardPull(observation);
+  const incoming = findIncomingProjectile(observation);
   const dx = observation.playerX - observation.x;
   const dy = observation.playerY - observation.y;
   const distance = Math.hypot(dx, dy);
 
   // Choose a spell from the current situation (health, range, height, whether
   // the player is pinned or charging). Returning null means hold fire this tick.
-  if (!observation.casting && controller.attackTimer <= 0 && distance < 760) {
-    spell = chooseSpell(observation, distance, dy, pullTarget);
+  if (!observation.casting && (controller.attackTimer <= 0 || incoming) && distance < 760) {
+    spell = chooseSpell(observation, distance, dy, pullTarget, incoming);
     if (spell) {
       attack = true;
-      controller.attackTimer = spell === 'spiral' ? 2.2 : spell === 'zigzag' ? 1.9 : 1.65;
+      controller.attackTimer = spell === 'spiral' ? 2.2
+        : spell === 'aegis' ? 2.6
+        : spell === 'repel' ? 0.8
+        : spell === 'zigzag' ? 1.9 : 1.65;
       controller.attackTimer += Math.random() * 0.4;
     }
   }
@@ -73,7 +77,11 @@ export function updateAIController(controller, observation, dt) {
   // gives the AI room. Offensive (the player is standing or drifting): sit on
   // their likely position so they can be pinned for follow-up spells.
   let targetPoint;
-  if (spell === 'spiral' && pullTarget) {
+  if (spell === 'repel' && incoming) {
+    targetPoint = { x: incoming.x, y: incoming.y };
+  } else if (spell === 'aegis') {
+    targetPoint = { x: observation.x, y: observation.y };
+  } else if (spell === 'spiral' && pullTarget) {
     // Centre the black hole on the hazard so the player is dragged into it.
     targetPoint = pullTarget;
   } else if (isDefensive(observation)) {
@@ -110,12 +118,17 @@ function findHazardPull(o) {
   return best;
 }
 
-function chooseSpell(o, distance, verticalGap, pullTarget) {
+function chooseSpell(o, distance, verticalGap, pullTarget, incoming) {
   const lowPlayer = o.playerHp <= 40;
   const highPlayer = o.playerHp >= 70;
   const lowAI = o.aiHp < 40;
   const level = Math.abs(verticalGap) < 190;
   const closingIn = isDefensive(o) && o.aiHp >= 40;
+
+  // React to a projectile on a collision course before choosing an attack.
+  // Repel is immediate; Aegis needs enough warning for its 0.5s cast.
+  if (incoming && incoming.timeToImpact <= 0.28) return 'repel';
+  if (incoming && incoming.timeToImpact >= 0.5 && incoming.timeToImpact <= 1.1) return 'aegis';
 
   // 1. Interrupt a charging Black Hole with the instant strike.
   if (o.playerCasting && distance <= 600) return 'zigzag';
@@ -162,16 +175,42 @@ function normalise(x, y) {
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+// Find the earliest hostile projectile whose trajectory is approaching the AI.
+function findIncomingProjectile(o) {
+  let best = null;
+  for (const projectile of o.projectiles || []) {
+    const speedSq = projectile.vx * projectile.vx + projectile.vy * projectile.vy;
+    if (speedSq < 1) continue;
+    const rx = projectile.x - o.x, ry = projectile.y - o.y;
+    const timeToImpact = -(rx * projectile.vx + ry * projectile.vy) / speedSq;
+    if (timeToImpact <= 0 || timeToImpact > 1.1) continue;
+    const closestX = projectile.x + projectile.vx * timeToImpact;
+    const closestY = projectile.y + projectile.vy * timeToImpact;
+    if (Math.hypot(closestX - o.x, closestY - o.y) > 78) continue;
+    if (!best || timeToImpact < best.timeToImpact) best = { ...projectile, timeToImpact };
+  }
+  return best;
+}
+
 // Produce a world-coordinate gesture for the selected spell. These points
 // still go through the shared classifier; the AI never bypasses recognition.
 export function createSpellGesture(shape, x, y, direction, target = null) {
   if (shape === 'line') return createBoltGesture(x, y, direction);
+  if (shape === 'repel') {
+    const dx = (target?.x ?? x + direction.x * 100) - x;
+    const dy = (target?.y ?? y + direction.y * 100) - y;
+    const length = Math.hypot(dx, dy) || 1;
+    return createBoltGesture(x, y, { x: dx / length, y: dy / length }, Math.max(30, length));
+  }
 
-  if (shape === 'circle') {
-    // A closed loop gives the classifier a clear circular gesture.
+  if (shape === 'circle' || shape === 'aegis') {
+    // Fireball circles are ahead of the caster; Aegis circles surround them.
+    const centreX = shape === 'aegis' ? x : x + direction.x * 120;
+    const centreY = shape === 'aegis' ? y : y + direction.y * 120;
+    const radius = shape === 'aegis' ? 68 : 38;
     return Array.from({ length: 65 }, (_, i) => {
       const angle = (i / 64) * Math.PI * 2;
-      return { x: x + Math.cos(angle) * 38, y: y + Math.sin(angle) * 38 };
+      return { x: centreX + Math.cos(angle) * radius, y: centreY + Math.sin(angle) * radius };
     });
   }
 
