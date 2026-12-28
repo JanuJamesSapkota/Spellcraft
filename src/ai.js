@@ -6,6 +6,7 @@ export function createAIController() {
   return {
     thinkTimer: 0,
     attackTimer: 1.2,
+    defenseTimer: 0,
     desiredDirection: 0,
     jumpTimer: 0,
     reactionDelay: 0.55
@@ -17,6 +18,7 @@ export function createAIController() {
 export function updateAIController(controller, observation, dt) {
   controller.thinkTimer -= dt;
   controller.attackTimer -= dt;
+  controller.defenseTimer = Math.max(0, controller.defenseTimer - dt);
   controller.jumpTimer -= dt;
 
   if (controller.thinkTimer <= 0) {
@@ -52,7 +54,14 @@ export function updateAIController(controller, observation, dt) {
 
   // Choose a spell from the current situation (health, range, height, whether
   // the player is pinned or charging). Returning null means hold fire this tick.
-  if (!observation.casting && (controller.attackTimer <= 0 || incoming) && distance < 760) {
+  // Incoming shots may trigger an early decision only when they are in one
+  // of the actual defensive reaction windows. A separate timer prevents the
+  // same projectile from bypassing the normal attack cooldown every frame.
+  const defensiveThreat = incoming &&
+    (incoming.timeToImpact <= 0.28 ||
+      (incoming.timeToImpact >= 0.5 && incoming.timeToImpact <= 1.1));
+  if (!observation.casting && (controller.attackTimer <= 0 ||
+      (defensiveThreat && controller.defenseTimer <= 0)) && distance < 760) {
     spell = chooseSpell(observation, distance, dy, pullTarget, incoming);
     if (spell) {
       attack = true;
@@ -61,6 +70,9 @@ export function updateAIController(controller, observation, dt) {
         : spell === 'repel' ? 0.8
         : spell === 'zigzag' ? 1.9 : 1.65;
       controller.attackTimer += Math.random() * 0.4;
+      if (spell === 'aegis' || spell === 'repel') {
+        controller.defenseTimer = 1.1;
+      }
     }
   }
 
