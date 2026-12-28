@@ -103,6 +103,14 @@ export function updateAIController(controller, observation, dt) {
   } else if (spell === 'spiral' && pullTarget) {
     // Centre the black hole on the hazard so the player is dragged into it.
     targetPoint = pullTarget;
+    // Occasionally misplace the hazard pull (about 1 in 7) so it isn't perfect.
+    if (Math.random() < HAZARD_PULL_MISS_CHANCE) {
+      const angle = Math.random() * Math.PI * 2;
+      targetPoint = {
+        x: pullTarget.x + Math.cos(angle) * HAZARD_PULL_MISS_OFFSET,
+        y: pullTarget.y + Math.sin(angle) * HAZARD_PULL_MISS_OFFSET
+      };
+    }
   } else if (isDefensive(observation)) {
     const speed = Math.hypot(vx, vy);
     const behind = speed > 10 ? { x: -vx / speed, y: -vy / speed } : { x: Math.sign(observation.x - observation.playerX) || 1, y: 0 };
@@ -116,6 +124,10 @@ export function updateAIController(controller, observation, dt) {
 
   return { move: controller.desiredDirection, jump, attack, spell, aim, targetPoint };
 }
+
+// Hazard pulls sometimes land away from the hazard, so the AI isn't perfect.
+const HAZARD_PULL_MISS_CHANCE = 0.15;
+const HAZARD_PULL_MISS_OFFSET = 150; // px
 
 // Gap between Fireballs while the player is pinned in our Black Hole (seconds).
 const BLACK_HOLE_FIRE_GAP = 0.77;
