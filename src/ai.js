@@ -118,9 +118,9 @@ function chooseSpell(o, distance, verticalGap) {
     if (!closingIn && o.aiHp >= 60 && distance <= 300) return 'spiral';
   }
 
-  // 4. Close range: instant Lightning. Fireball is never used here, even when
-  // the AI is healthy, because it's slow to land up close.
-  if (distance <= 260) return 'zigzag';
+  // 4. Close range: instant Lightning when the player is low, since it can
+  // finish them. Otherwise fall through to Fireball below.
+  if (distance <= 260 && lowPlayer) return 'zigzag';
 
   // 5. Mid range: Fireball for damage. Low-HP players get a Magic Bolt poke
   // when they aren't level, since Fireball is too slow to finish them.
