@@ -170,6 +170,6 @@ The user says it is STILL broken after this commit. This is the current priority
 
 
 ## 28 December 2026 (ChatGPT) — Black Hole cast-time balance
-- Increased the interruptible Black Hole casting period from 0.6 seconds to 1.8 seconds.
+- Set the interruptible Black Hole casting period to 0.8 seconds (corrected from an initially mistaken 1.8-second change).
 - This gives opponents more time to interrupt or reposition before the pull field appears, particularly when arena obstacles restrict movement.
 - No other spell timings, Black Hole duration, pull strength, or cooldown behaviour were changed.
