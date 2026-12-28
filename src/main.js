@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { classify } from './spells.js';
-import { createAIController, updateAIController, createBoltGesture } from './ai.js';
+import { createAIController, updateAIController, createSpellGesture } from './ai.js';
 import { createObstacles, updateObstacles, obstacleAt, breakPlatform, surfaceAt, isGrounded, surfacesFor, sawsFor } from './obstacles.js';
 import { control } from './aiMove.js';
 
@@ -819,6 +819,10 @@ class Arena extends Phaser.Scene {
         y: this.ai.physicsZone.y,
         playerX: this.player.physicsZone.x,
         playerY: this.player.physicsZone.y,
+        playerVelocityX: this.player.physicsZone.body.velocity.x,
+        playerVelocityY: this.player.physicsZone.body.velocity.y,
+        playerCasting: Boolean(this.casting),
+        blackHoleActive: this.spheres.some((sphere) => sphere.owner === this.ai),
         grounded: aiBody.blocked.down || aiBody.touching.down,
         casting: Boolean(this.aiCasting)
       }, dt);
@@ -842,12 +846,15 @@ class Arena extends Phaser.Scene {
       this.syncFigureToPhysics(this.ai);
 
       if (decision.attack && !this.aiCasting) {
-        // The generated straight gesture is classified like a human drawing;
-        // the AI does not directly request a Magic Bolt from the spell system.
-        const gesture = createBoltGesture(
+        // Generate the gesture for the chosen spell, then run it through the
+        // same classifier used for player input. Black Hole's spiral is centred
+        // on the predicted target point; directional spells use the chosen aim.
+        const gesture = createSpellGesture(
+          decision.spell,
           this.ai.x,
           this.ai.y - 48,
-          decision.aim
+          decision.aim,
+          decision.targetPoint
         );
         this.startCast(classify(gesture), gesture, this.ai, decision.aim, true);
       }
