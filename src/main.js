@@ -38,6 +38,7 @@ const SPELL_CATEGORIES = {
 // Casts are interruptible. Aegis gets a short wind-up like Black Hole.
 const CAST_TIME = { line: 0, zigzag: 0, spiral: 0.8, circle: 0, aegis: 0.5 };
 const AEGIS_TIME = 2.5, AEGIS_RADIUS = 76, AEGIS_HITS = 2;
+const AEGIS_RECHARGE = 2; // recovery after the field expires or breaks
 
 // Home is the first scene players see. It keeps the menu deliberately simple
 // while giving each planned game mode a clear place in the navigation.
@@ -507,9 +508,6 @@ class Arena extends Phaser.Scene {
   startCast(shape, stroke, caster = this.player, aim = null, pointsAreWorld = false) {
     const currentCast = caster === this.player ? this.casting : this.aiCasting;
     if (currentCast) return;
-    // A short per-fighter cooldown gives the easy straight-line spell a real
-    // firing rhythm without slowing down the other, harder-to-draw gestures.
-    if (shape === 'line' && this.time.now < (caster.nextBoltAt || 0)) return;
     // Circle and line gestures are context-sensitive: circle around yourself
     // becomes Aegis; a line touching an incoming projectile becomes Repel.
     if (!shape) {
@@ -529,6 +527,10 @@ class Arena extends Phaser.Scene {
         if (caster === this.player) this.message.setText('Aegis already active');
         return;
       }
+      if (this.time.now < (caster.nextAegisAt || 0)) {
+        if (caster === this.player) this.message.setText('Aegis recharging');
+        return;
+      }
     }
     if (shape === 'spiral' && this.spheres.some((sphere) => sphere.owner === caster)) {
       if (caster === this.player) this.message.setText('Black hole still active');
@@ -538,6 +540,8 @@ class Arena extends Phaser.Scene {
       if (caster === this.player) this.message.setText('Repel!');
       return;
     }
+    // Repel bypasses the Magic Bolt firing cooldown; ordinary lines still obey it.
+    if (spell === 'line' && this.time.now < (caster.nextBoltAt || 0)) return;
     if (spell === 'line') caster.nextBoltAt = this.time.now + BOLT_COOLDOWN * 1000;
     const castState = {
       shape, spell, points, time: 0, type: SPELL_TYPES[spell] || SPELL_TYPES[shape],
@@ -873,6 +877,7 @@ class Arena extends Phaser.Scene {
       field.timeLeft -= dt;
       field.visual.setPosition(field.owner.x, field.owner.y - 48);
       if (field.timeLeft <= 0 || field.owner.hp <= 0) {
+        field.owner.nextAegisAt = this.time.now + AEGIS_RECHARGE * 1000;
         field.visual.destroy();
         return false;
       }
@@ -892,6 +897,7 @@ class Arena extends Phaser.Scene {
         shield.hitsRemaining -= 1;
         thing.destroy();
         if (shield.hitsRemaining <= 0) {
+          shield.owner.nextAegisAt = this.time.now + AEGIS_RECHARGE * 1000;
           shield.visual.destroy();
           this.aegisFields = this.aegisFields.filter((field) => field !== shield);
         }
