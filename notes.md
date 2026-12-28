@@ -137,4 +137,5 @@ The user says it is STILL broken after this commit. This is the current priority
 - AI gestures are generated in world coordinates and still pass through `classify()` and `startCast()`; the spell system is not bypassed.
 - `src/ai.js` exports `createSpellGesture()` for line, circle, zigzag and spiral paths. `src/main.js` passes player velocity, casting state and the AI's active-Black-Hole state into the controller.
 - This is the first spell-usage pass only. It does not yet add learned AI, defensive spell use, combos, difficulty profiles or improved platform navigation.
-- Runtime/browser testing has not yet been performed for this change. Verify that the generated circle, zigzag and spiral are recognised correctly in a live match, and observe whether spell selection feels varied but sensible.
+- The generated line, circle, zigzag and spiral paths were checked against the current classifier in an isolated Node script; all four returned the expected labels. This does not verify Phaser integration or live match behaviour.
+- Runtime/browser testing has not yet been performed for this change. Verify that the generated gestures work in a live match, and observe whether spell selection feels varied but sensible.
