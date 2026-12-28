@@ -30,7 +30,7 @@ This file is the shared handoff between ChatGPT and Claude for Spellcraft. Read 
 ## Spells and current intended behaviour
 
 - **Line → Magic Bolt:** cursor-aimed projectile; speed 900; damage 12; small knockback (140); 0.5-second cooldown.
-- **Circle → Fireball:** cursor-aimed projectile; speed 250; damage 30; strong directional/upward knockback.
+- **Circle → Fireball:** cursor-aimed projectile; speed 250; damage 24; strong directional/upward knockback.
 - **Zigzag → Lightning:** directional strike; damage 9; range 600; clips at the floor. It should now use cursor aim captured on mouse release, not the direction of the zigzag gesture.
 - **Spiral → Black Hole / Pull Sphere:** placed at the gesture's average world position; lasts 3 seconds; pull radius 450; caster is immune to their own sphere. Pull should override player and AI movement while a fighter is inside the field.
 - Post-drawing cast delays are currently all zero.
@@ -40,7 +40,7 @@ This file is the shared handoff between ChatGPT and Claude for Spellcraft. Read 
 
 ### Spell balance and cooldowns
 - Magic Bolt damage was initially reduced to 6 and its cooldown set to 0.5 seconds; it is now 12 damage.
-- Lightning is now 9 damage; Fireball remains 30 damage.
+- Lightning is now 9 damage; Fireball was reduced from 30 to 24 damage.
 - Black-hole cooldown constant is 1.25 seconds.
 - All spell cast delays remain zero for now.
 - Earlier commit: `aaf5ff8510f9364330ee8de04fd13f73c92039ee` — balance spells and disable cast delays for testing.
@@ -152,4 +152,10 @@ The user says it is STILL broken after this commit. This is the current priority
 - Magic Bolt damage increased from 6 to 12.
 - Lightning damage reduced from 14 to 9.
 - Fireball damage remains 30; no other spell properties changed.
+- Updated `src/main.js` and this handoff note. Not browser/runtime tested.
+
+
+## 28 December 2026 (ChatGPT) — Fireball damage rebalance
+- Reduced Fireball damage from 30 to 24 because its previous damage was overpowering in combat.
+- Magic Bolt remains 12 damage and Lightning remains 9 damage; no other spell properties changed.
 - Updated `src/main.js` and this handoff note. Not browser/runtime tested.
