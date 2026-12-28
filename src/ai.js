@@ -117,12 +117,10 @@ function isDefensive(o) {
   return closingIn || o.aiHp < 40;
 }
 
-// Priority-based spell choice. Health and situation decide; there are no dice
-// rolls and no same-spell restrictions, so repeated Fireballs are allowed.
 // The hazard closest to the player that a black hole placed on it would pull
-// them into. Pull range is 450px, so the hazard must be within 420px of them.
+// them into. The pull only reaches about 359px, so stay within 340px.
 function findHazardPull(o) {
-  let best = null, bestDistance = 420;
+  let best = null, bestDistance = 340;
   for (const h of o.hazards || []) {
     const d = Math.hypot(h.x - o.playerX, h.y - o.playerY);
     if (d < bestDistance) { best = h; bestDistance = d; }
@@ -130,6 +128,8 @@ function findHazardPull(o) {
   return best;
 }
 
+// Priority-based spell choice. Health and situation decide; there are no dice
+// rolls and no same-spell restrictions, so repeated Fireballs are allowed.
 function chooseSpell(o, distance, verticalGap, pullTarget, incoming) {
   const lowPlayer = o.playerHp <= 40;
   const highPlayer = o.playerHp >= 70;

@@ -12,6 +12,9 @@ const KNOCK_FADE = 3; // how quickly a launch loses sideways speed in the air
 const BOLT_KNOCKBACK = 140; // deliberately light push from a Magic Bolt hit
 const LIGHTNING_RANGE = 600;
 const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
+const MIN_PULL_SPEED = 45; // weaker than this and the black hole lets go
+// Furthest distance that still pulls: where the falloff curve drops to MIN_PULL_SPEED.
+const PULL_REACH = PULL_RANGE * (1 - Math.pow(MIN_PULL_SPEED / (PULL_SPEED * 2), 1 / 1.5));
 const PULL_ACCEL = 1000; // gradual steering force; avoids overwriting collision response
 const MAX_HP = 100, RESPAWN_MS = 2000;
 // Slightly softer Fireball launch after playtesting: shorter forward travel
@@ -783,16 +786,13 @@ class Arena extends Phaser.Scene {
         const dx = sphere.x - fighter.physicsZone.x;
         const dy = sphere.y - fighter.physicsZone.y;
         const distance = Math.hypot(dx, dy);
-        if (distance > 0 && distance <= PULL_RANGE && distance < nearestDistance) {
+        if (distance > 0 && distance <= PULL_REACH && distance < nearestDistance) {
           nearestSphere = sphere;
           nearestDistance = distance;
         }
       }
 
       if (nearestSphere) {
-        pulled = true;
-        this.pulledCombatants.add(fighter);
-        fighter.kbX = 0; // the black hole cancels any launch in progress
         const dx = nearestSphere.x - fighter.physicsZone.x;
         const dy = nearestSphere.y - fighter.physicsZone.y;
         const distance = Math.hypot(dx, dy);
@@ -802,17 +802,13 @@ class Arena extends Phaser.Scene {
         const falloff = Math.max(0, 1 - distance / PULL_RANGE);
         const pullSpeed = PULL_SPEED * 2 * Math.pow(falloff, 1.5);
 
-        // Below this threshold, let normal movement and gravity take over rather
-        // than freezing a fighter at the very edge of the attraction radius.
-        if (pullSpeed >= 45) {
-          pulled = true;
-          this.pulledCombatants.add(fighter);
-          fighter.kbX = 0; // the black hole cancels any launch in progress
-          body.setAllowGravity(false);
-          body.setAcceleration(0, 0);
-          body.setMaxVelocity(PULL_SPEED * 2, PULL_SPEED * 2);
-          body.setVelocity(dx / distance * pullSpeed, dy / distance * pullSpeed);
-        }
+        pulled = true;
+        this.pulledCombatants.add(fighter);
+        fighter.kbX = 0; // the black hole cancels any launch in progress
+        body.setAllowGravity(false);
+        body.setAcceleration(0, 0);
+        body.setMaxVelocity(PULL_SPEED * 2, PULL_SPEED * 2);
+        body.setVelocity(dx / distance * pullSpeed, dy / distance * pullSpeed);
       } else {
         // Restore ordinary movement physics once the fighter exits the field.
         body.setAcceleration(0, 0);
@@ -971,7 +967,7 @@ class Arena extends Phaser.Scene {
         playerHp: this.player.hp,
         // True when the player is inside a black hole the AI cast (within the pull range).
         playerInAISphere: this.spheres.some((sphere) => sphere.owner === this.ai &&
-          Phaser.Math.Distance.Between(sphere.x, sphere.y, this.player.physicsZone.x, this.player.physicsZone.y) <= PULL_RANGE),
+          Phaser.Math.Distance.Between(sphere.x, sphere.y, this.player.physicsZone.x, this.player.physicsZone.y) <= PULL_REACH),
         grounded: aiBody.blocked.down || aiBody.touching.down,
         casting: Boolean(this.aiCasting),
         projectiles: this.projectiles
