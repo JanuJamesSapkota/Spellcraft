@@ -823,6 +823,12 @@ class Arena extends Phaser.Scene {
         playerVelocityY: this.player.physicsZone.body.velocity.y,
         playerCasting: Boolean(this.casting),
         blackHoleActive: this.spheres.some((sphere) => sphere.owner === this.ai),
+        // Hazard centres the AI can pull the player into with a black hole.
+        hazards: [
+          ...sawsFor(this).map((saw) => ({ x: saw.x, y: saw.y })),
+          ...this.obstacles.filter((o) => o.spikes && !o.broken)
+            .map((o) => ({ x: o.spikes.x + o.spikes.w / 2, y: o.spikes.y + o.spikes.h / 2 }))
+        ],
         aiHp: this.ai.hp,
         playerHp: this.player.hp,
         // True when the player is inside a black hole the AI cast (within the pull range).

@@ -43,6 +43,8 @@ export function updateAIController(controller, observation, dt) {
 
   let attack = false;
   let spell = null;
+  // Nearest saw or spike within pull range of the player, if any.
+  const pullTarget = findHazardPull(observation);
   const dx = observation.playerX - observation.x;
   const dy = observation.playerY - observation.y;
   const distance = Math.hypot(dx, dy);
@@ -50,7 +52,7 @@ export function updateAIController(controller, observation, dt) {
   // Choose a spell from the current situation (health, range, height, whether
   // the player is pinned or charging). Returning null means hold fire this tick.
   if (!observation.casting && controller.attackTimer <= 0 && distance < 760) {
-    spell = chooseSpell(observation, distance, dy);
+    spell = chooseSpell(observation, distance, dy, pullTarget);
     if (spell) {
       attack = true;
       controller.attackTimer = spell === 'spiral' ? 2.2 : spell === 'zigzag' ? 1.9 : 1.65;
@@ -71,7 +73,10 @@ export function updateAIController(controller, observation, dt) {
   // gives the AI room. Offensive (the player is standing or drifting): sit on
   // their likely position so they can be pinned for follow-up spells.
   let targetPoint;
-  if (isDefensive(observation)) {
+  if (spell === 'spiral' && pullTarget) {
+    // Centre the black hole on the hazard so the player is dragged into it.
+    targetPoint = pullTarget;
+  } else if (isDefensive(observation)) {
     const speed = Math.hypot(vx, vy);
     const behind = speed > 10 ? { x: -vx / speed, y: -vy / speed } : { x: Math.sign(observation.x - observation.playerX) || 1, y: 0 };
     targetPoint = { x: observation.playerX + behind.x * 110, y: observation.playerY + behind.y * 110 };
@@ -94,7 +99,18 @@ function isDefensive(o) {
 
 // Priority-based spell choice. Health and situation decide; there are no dice
 // rolls and no same-spell restrictions, so repeated Fireballs are allowed.
-function chooseSpell(o, distance, verticalGap) {
+// The hazard closest to the player that a black hole placed on it would pull
+// them into. Pull range is 450px, so the hazard must be within 420px of them.
+function findHazardPull(o) {
+  let best = null, bestDistance = 420;
+  for (const h of o.hazards || []) {
+    const d = Math.hypot(h.x - o.playerX, h.y - o.playerY);
+    if (d < bestDistance) { best = h; bestDistance = d; }
+  }
+  return best;
+}
+
+function chooseSpell(o, distance, verticalGap, pullTarget) {
   const lowPlayer = o.playerHp <= 40;
   const highPlayer = o.playerHp >= 70;
   const lowAI = o.aiHp < 40;
@@ -103,6 +119,10 @@ function chooseSpell(o, distance, verticalGap) {
 
   // 1. Interrupt a charging Black Hole with the instant strike.
   if (o.playerCasting && distance <= 600) return 'zigzag';
+
+  // 0. Hazard pull: whenever a Black Hole is free and a saw or spike is in
+  // reach of the player, cast it on the hazard to drag them into it.
+  if (!o.blackHoleActive && pullTarget && distance < 760) return 'spiral';
 
   // 2. Player is pinned inside our Black Hole: spam damage while they're stuck.
   if (o.playerInAISphere) {
