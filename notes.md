@@ -202,3 +202,9 @@ The user says it is STILL broken after this commit. This is the current priority
 - Reduced Aegis's interruptible casting time from 0.5 seconds to 0.3 seconds so the defensive field comes out faster.
 - Aegis duration (2.5s), radius, two-projectile capacity, one-active-field limit and 2-second recovery are unchanged.
 - Runtime/browser testing has not yet been performed.
+
+
+## 28 December 2026 (ChatGPT) — Aegis projectile capacity
+- Increased Aegis's projectile absorption capacity from two to three hostile projectiles.
+- Its 0.3-second cast, 2.5-second duration, radius, one-active-field limit and 2-second recovery are unchanged.
+- Runtime/browser testing has not yet been performed.
