@@ -188,3 +188,11 @@ The user says it is STILL broken after this commit. This is the current priority
 - Fixed a regression introduced with defensive projectile reactions: the AI attack condition allowed any detected incoming projectile to bypass the normal attack cooldown. When the defensive selector did not return Aegis or Repel, ordinary attacks such as Fireball could be selected repeatedly while the same projectile remained in the detection window.
 - Early decisions are now allowed only inside the defined Repel/Aegis reaction windows, with a separate 1.1-second defensive reaction timer. Normal offensive spell choices remain governed by the standard attack timer.
 - Runtime match testing has not yet been performed.
+
+
+## 28 December 2026 (ChatGPT) — Black Hole counterplay and pull falloff
+- Increased Black Hole's interruptible casting period from 0.8 to 1.2 seconds.
+- Added distance-based pull falloff: pull velocity scales with the remaining fraction of the 450px pull radius, raised to the 1.5 power. Targets close to the centre are pulled much more strongly than targets near the edge.
+- Below a 45px/s pull-speed threshold, normal movement and gravity resume, so fighters at the outer edge are not suspended in place.
+- Aegis interactions, hazard damage, Black Hole lifetime and visual radius are unchanged.
+- Runtime/browser testing has not yet been performed.
