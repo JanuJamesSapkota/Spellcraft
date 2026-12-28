@@ -28,7 +28,7 @@ const BOLT_COOLDOWN = 0.5; // stops easy-to-draw Magic Bolts being fired continu
 // Spell categories make aiming behaviour explicit and easy to extend later.
 const SPELL_TYPES = { line: 'projectile', circle: 'projectile', zigzag: 'projectile', spiral: 'field' };
 // Only Black Hole charges up after drawing; a hit during the charge cancels it.
-const CAST_TIME = { line: 0, zigzag: 0, spiral: 1.8, circle: 0 }; // seconds
+const CAST_TIME = { line: 0, zigzag: 0, spiral: 0.8, circle: 0 }; // seconds
 
 // Home is the first scene players see. It keeps the menu deliberately simple
 // while giving each planned game mode a clear place in the navigation.
