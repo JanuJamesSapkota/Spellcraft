@@ -320,8 +320,7 @@ class Arena extends Phaser.Scene {
     this.casting = null; // player's spell that is charging up
     this.aiCasting = null; // opponent has its own cast so both sides can act independently
     this.castBar = this.add.rectangle(0, 0, 50, 5, 0xef9f27).setOrigin(0, 0.5).setVisible(false);
-    // The opponent gets its own world-space bar so its Black Hole charge is readable too.
-    this.aiCastBarBack = this.add.rectangle(0, 0, 52, 7, 0x552b2b).setVisible(false);
+    // The AI uses the same single-bar setup as the player; only the tracked fighter differs.
     this.aiCastBar = this.add.rectangle(0, 0, 50, 5, 0xef9f27)
       .setOrigin(0, 0.5).setVisible(false);
     // setScrollFactor(0) keeps these fixed on screen when the camera moves
@@ -436,6 +435,7 @@ class Arena extends Phaser.Scene {
     this.aiCasting = null;
     this.stroke = null;
     this.castBar.setVisible(false);
+    this.aiCastBar.setVisible(false);
 
     // Stop both fighters and prevent any further physics movement during the result screen.
     for (const fighter of [this.player, this.ai]) {
@@ -528,7 +528,6 @@ class Arena extends Phaser.Scene {
       if (caster === this.player) {
         this.castBar.setVisible(false);
       } else {
-        this.aiCastBarBack.setVisible(false);
         this.aiCastBar.setVisible(false);
       }
       return;
@@ -541,7 +540,6 @@ class Arena extends Phaser.Scene {
         this.castBar.setVisible(false);
       } else {
         this.aiCasting = null;
-        this.aiCastBarBack.setVisible(false);
         this.aiCastBar.setVisible(false);
       }
       this.cast(c.shape, c.points, caster, c.aim);
@@ -551,12 +549,9 @@ class Arena extends Phaser.Scene {
       this.castBar.setPosition(this.player.x - 25, this.player.y - 124).setVisible(true);
       this.castBar.scaleX = c.time / needed;
     } else {
-      // Keep the opponent's progress bar above its head and fill it as the cast charges.
-      const barX = caster.x - 25;
-      const barY = caster.y - 124;
-      this.aiCastBarBack.setPosition(barX, barY).setVisible(true);
-      this.aiCastBar.setPosition(barX + 1, barY).setVisible(true);
-      this.aiCastBar.scaleX = Phaser.Math.Clamp(c.time / needed, 0, 1);
+      // Mirror the player's bar exactly: same anchor, position offset and fill scaling.
+      this.aiCastBar.setPosition(caster.x - 25, caster.y - 124).setVisible(true);
+      this.aiCastBar.scaleX = c.time / needed;
     }
   }
 
