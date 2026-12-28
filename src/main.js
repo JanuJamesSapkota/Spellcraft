@@ -38,7 +38,7 @@ const SPELL_CATEGORIES = {
 // Casts are interruptible. Aegis gets a short wind-up like Black Hole.
 // Aegis has a quick 0.3s wind-up so it can answer incoming pressure without being instant.
 const CAST_TIME = { line: 0, zigzag: 0, spiral: 1.2, circle: 0, aegis: 0.3 };
-const AEGIS_TIME = 2.5, AEGIS_RADIUS = 76, AEGIS_HITS = 2;
+const AEGIS_TIME = 2.5, AEGIS_RADIUS = 76, AEGIS_HITS = 3; // absorbs up to three hostile projectiles
 const AEGIS_RECHARGE = 2; // recovery after the field expires or breaks
 
 // Home is the first scene players see. It keeps the menu deliberately simple
