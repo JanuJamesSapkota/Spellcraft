@@ -80,18 +80,18 @@ export function updateAIController(controller, observation, dt) {
 // Magic Bolt remains the reliable long-range option; the other spells have
 // narrower windows where their strengths make them worth committing to.
 function chooseSpell(observation, distance, verticalGap) {
+  // Prefer the instant strike when the player is charging: it can interrupt
+  // them before a slower area spell has time to become useful.
+  if (observation.playerCasting && distance <= 600) return 'zigzag';
+
   const canUseBlackHole = !observation.blackHoleActive && distance >= 130 && distance <= 390;
-  if (canUseBlackHole && (distance < 260 || observation.playerCasting) &&
-      Math.random() < (observation.playerCasting ? 0.65 : 0.32)) {
+  if (canUseBlackHole && distance < 260 && Math.random() < 0.32) {
     return 'spiral';
   }
 
-  // Lightning is instant, so use it to punish a visible casting opponent or
-  // when both fighters are within its 600px range and roughly level.
-  if (distance <= 600 && (
-    observation.playerCasting ||
-    (Math.abs(verticalGap) < 190 && Math.random() < 0.42)
-  )) {
+  // Lightning is also useful against a nearby opponent when the fighters are
+  // roughly level, but it should not become the AI's only close-range attack.
+  if (distance <= 600 && Math.abs(verticalGap) < 190 && Math.random() < 0.42) {
     return 'zigzag';
   }
 
