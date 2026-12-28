@@ -29,9 +29,9 @@ This file is the shared handoff between ChatGPT and Claude for Spellcraft. Read 
 
 ## Spells and current intended behaviour
 
-- **Line → Magic Bolt:** cursor-aimed projectile; speed 900; damage 6; small knockback (140); 0.5-second cooldown.
+- **Line → Magic Bolt:** cursor-aimed projectile; speed 900; damage 12; small knockback (140); 0.5-second cooldown.
 - **Circle → Fireball:** cursor-aimed projectile; speed 250; damage 30; strong directional/upward knockback.
-- **Zigzag → Lightning:** directional strike; damage 14; range 600; clips at the floor. It should now use cursor aim captured on mouse release, not the direction of the zigzag gesture.
+- **Zigzag → Lightning:** directional strike; damage 9; range 600; clips at the floor. It should now use cursor aim captured on mouse release, not the direction of the zigzag gesture.
 - **Spiral → Black Hole / Pull Sphere:** placed at the gesture's average world position; lasts 3 seconds; pull radius 450; caster is immune to their own sphere. Pull should override player and AI movement while a fighter is inside the field.
 - Post-drawing cast delays are currently all zero.
 - AI-generated straight gestures still pass through the shared gesture classifier. AI supplies its own aim direction.
@@ -39,8 +39,8 @@ This file is the shared handoff between ChatGPT and Claude for Spellcraft. Read 
 ## Work completed in the recent session
 
 ### Spell balance and cooldowns
-- Magic Bolt damage reduced to 6 and its cooldown set to 0.5 seconds.
-- Damage values currently: Bolt 6, Fireball 30, Lightning 14.
+- Magic Bolt damage was initially reduced to 6 and its cooldown set to 0.5 seconds; it is now 12 damage.
+- Lightning is now 9 damage; Fireball remains 30 damage.
 - Black-hole cooldown constant is 1.25 seconds.
 - All spell cast delays remain zero for now.
 - Earlier commit: `aaf5ff8510f9364330ee8de04fd13f73c92039ee` — balance spells and disable cast delays for testing.
@@ -146,3 +146,10 @@ The user says it is STILL broken after this commit. This is the current priority
 - Implemented in `src/main.js`; code committed directly to `main`.
 - Not browser/runtime tested in this change.
 
+
+
+## 28 December 2026 (ChatGPT) — Magic Bolt and Lightning damage rebalance
+- Magic Bolt damage increased from 6 to 12.
+- Lightning damage reduced from 14 to 9.
+- Fireball damage remains 30; no other spell properties changed.
+- Updated `src/main.js` and this handoff note. Not browser/runtime tested.
