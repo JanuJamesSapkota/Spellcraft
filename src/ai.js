@@ -42,24 +42,66 @@ export function updateAIController(controller, observation, dt) {
   }
 
   let attack = false;
+  let spell = null;
   const dx = observation.playerX - observation.x;
   const dy = observation.playerY - observation.y;
   const distance = Math.hypot(dx, dy);
 
-  // Attack only when the player is in range and the AI is not already casting.
+  // Choose a spell for the current situation instead of always drawing a line.
   if (!observation.casting && controller.attackTimer <= 0 && distance < 760) {
+    spell = chooseSpell(observation, distance, dy);
     attack = true;
-    controller.attackTimer = 1.65;
-    // Small timing variation stops every shot feeling perfectly mechanical.
-    controller.attackTimer += Math.random() * 0.45;
+
+    // Heavier spells are used less frequently, leaving room for movement and
+    // giving the opponent a readable rhythm rather than a constant spell stream.
+    controller.attackTimer = spell === 'spiral' ? 2.2 : spell === 'zigzag' ? 1.9 : 1.65;
+    controller.attackTimer += Math.random() * 0.4;
   }
 
-  return {
-    move: controller.desiredDirection,
-    jump,
-    attack,
-    aim: normalise(dx, dy)
+  // Lead moving targets for projectiles. Lightning is effectively instant, so
+  // it aims at the player's current position instead of predicting far ahead.
+  const projectileSpeed = spell === 'circle' ? 250 : spell === 'line' ? 900 : 0;
+  const leadTime = projectileSpeed ? Math.min(1.1, distance / projectileSpeed) : 0;
+  const predictedX = dx + (observation.playerVelocityX || 0) * leadTime;
+  const predictedY = dy + (observation.playerVelocityY || 0) * leadTime;
+  const aim = normalise(predictedX, predictedY);
+
+  // Black Hole takes 0.6s to cast. Place it where a moving opponent is likely
+  // to be when the cast completes, rather than directly on their current spot.
+  const targetPoint = {
+    x: observation.playerX + clamp((observation.playerVelocityX || 0) * 0.55, -150, 150),
+    y: observation.playerY + clamp((observation.playerVelocityY || 0) * 0.45, -90, 90)
   };
+
+  return { move: controller.desiredDirection, jump, attack, spell, aim, targetPoint };
+}
+
+// The selection rules are deliberately situation-based and easy to tune.
+// Magic Bolt remains the reliable long-range option; the other spells have
+// narrower windows where their strengths make them worth committing to.
+function chooseSpell(observation, distance, verticalGap) {
+  const canUseBlackHole = !observation.blackHoleActive && distance >= 130 && distance <= 390;
+  if (canUseBlackHole && (distance < 260 || observation.playerCasting) &&
+      Math.random() < (observation.playerCasting ? 0.65 : 0.32)) {
+    return 'spiral';
+  }
+
+  // Lightning is instant, so use it to punish a visible casting opponent or
+  // when both fighters are within its 600px range and roughly level.
+  if (distance <= 600 && (
+    observation.playerCasting ||
+    (Math.abs(verticalGap) < 190 && Math.random() < 0.42)
+  )) {
+    return 'zigzag';
+  }
+
+  // Fireball hits harder but moves slowly; reserve it for medium/close range,
+  // where leading the opponent gives it a reasonable chance to connect.
+  if (distance >= 170 && distance <= 520 && Math.random() < 0.68) {
+    return 'circle';
+  }
+
+  return 'line';
 }
 
 function normalise(x, y) {
@@ -67,8 +109,52 @@ function normalise(x, y) {
   return { x: x / length, y: y / length };
 }
 
-// Produce a straight line in world coordinates. The normal gesture classifier
-// still decides which spell this represents; the AI does not bypass recognition.
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+// Produce a world-coordinate gesture for the selected spell. These points
+// still go through the shared classifier; the AI never bypasses recognition.
+export function createSpellGesture(shape, x, y, direction, target = null) {
+  if (shape === 'line') return createBoltGesture(x, y, direction);
+
+  if (shape === 'circle') {
+    // A closed loop gives the classifier a clear circular gesture.
+    return Array.from({ length: 65 }, (_, i) => {
+      const angle = (i / 64) * Math.PI * 2;
+      return { x: x + Math.cos(angle) * 38, y: y + Math.sin(angle) * 38 };
+    });
+  }
+
+  if (shape === 'zigzag') {
+    // Several distinct corners make this unambiguously different from a line.
+    const forward = direction;
+    const side = { x: -direction.y, y: direction.x };
+    return [
+      { x: x - forward.x * 48 - side.x * 26, y: y - forward.y * 48 - side.y * 26 },
+      { x: x - forward.x * 16 + side.x * 26, y: y - forward.y * 16 + side.y * 26 },
+      { x: x + forward.x * 16 - side.x * 26, y: y + forward.y * 16 - side.y * 26 },
+      { x: x + forward.x * 48 + side.x * 26, y: y + forward.y * 48 + side.y * 26 }
+    ];
+  }
+
+  if (shape === 'spiral') {
+    // The spiral is centred on the predicted target position because the game
+    // places Black Hole at the average world position of the gesture points.
+    const centre = target || { x, y };
+    return Array.from({ length: 73 }, (_, i) => {
+      const t = i / 72;
+      const angle = t * Math.PI * 4;
+      const radius = 72 - t * 50;
+      return {
+        x: centre.x + Math.cos(angle) * radius,
+        y: centre.y + Math.sin(angle) * radius
+      };
+    });
+  }
+
+  return createBoltGesture(x, y, direction);
+}
+
+// Produce a straight line in world coordinates for Magic Bolt.
 export function createBoltGesture(x, y, direction, length = 90) {
   return [
     { x, y },
