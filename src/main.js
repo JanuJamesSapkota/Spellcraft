@@ -36,7 +36,7 @@ const SPELL_CATEGORIES = {
   spiral: 'control', aegis: 'defensive', repel: 'defensive'
 };
 // Casts are interruptible. Aegis gets a short wind-up like Black Hole.
-const CAST_TIME = { line: 0, zigzag: 0, spiral: 0.8, circle: 0, aegis: 0.5 };
+const CAST_TIME = { line: 0, zigzag: 0, spiral: 1.2, circle: 0, aegis: 0.5 };
 const AEGIS_TIME = 2.5, AEGIS_RADIUS = 76, AEGIS_HITS = 2;
 const AEGIS_RECHARGE = 2; // recovery after the field expires or breaks
 
@@ -802,13 +802,22 @@ class Arena extends Phaser.Scene {
         const dy = nearestSphere.y - fighter.physicsZone.y;
         const distance = Math.hypot(dx, dy);
 
-        // Suspend gravity and replace the fighter's velocity outright. This is
-        // deliberately stronger than player input, AI steering, and knockback.
-        body.setAllowGravity(false);
-        body.setAcceleration(0, 0);
-        body.setMaxVelocity(PULL_SPEED * 2, PULL_SPEED * 2);
-        const pullSpeed = Math.min(PULL_SPEED * 2, Math.max(140, distance * 2));
-        body.setVelocity(dx / distance * pullSpeed, dy / distance * pullSpeed);
+        // Pull strength falls off smoothly with distance: close targets are
+        // pulled strongly, while fighters near the field edge can escape more easily.
+        const falloff = Math.max(0, 1 - distance / PULL_RANGE);
+        const pullSpeed = PULL_SPEED * 2 * Math.pow(falloff, 1.5);
+
+        // Below this threshold, let normal movement and gravity take over rather
+        // than freezing a fighter at the very edge of the attraction radius.
+        if (pullSpeed >= 45) {
+          pulled = true;
+          this.pulledCombatants.add(fighter);
+          fighter.kbX = 0; // the black hole cancels any launch in progress
+          body.setAllowGravity(false);
+          body.setAcceleration(0, 0);
+          body.setMaxVelocity(PULL_SPEED * 2, PULL_SPEED * 2);
+          body.setVelocity(dx / distance * pullSpeed, dy / distance * pullSpeed);
+        }
       } else {
         // Restore ordinary movement physics once the fighter exits the field.
         body.setAcceleration(0, 0);
