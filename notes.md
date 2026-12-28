@@ -208,3 +208,11 @@ The user says it is STILL broken after this commit. This is the current priority
 - Increased Aegis's projectile absorption capacity from two to three hostile projectiles.
 - Its 0.3-second cast, 2.5-second duration, radius, one-active-field limit and 2-second recovery are unchanged.
 - Runtime/browser testing has not yet been performed.
+
+
+## 28 December 2026 (ChatGPT) — Black Hole and Aegis timing update
+- Reduced Black Hole's interruptible cast time from 1.2 seconds to 1.0 second.
+- Increased Aegis's interruptible cast time from 0.3 seconds to 0.4 seconds.
+- Removed Aegis's 2-second recovery entirely. A caster can cast it again as soon as their previous field expires or breaks; the existing one-active-field-per-caster rule still prevents overlapping fields.
+- Aegis still lasts 2.5 seconds and absorbs up to three hostile projectiles.
+- Runtime/browser testing has not yet been performed.
