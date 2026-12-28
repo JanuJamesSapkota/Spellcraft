@@ -47,60 +47,91 @@ export function updateAIController(controller, observation, dt) {
   const dy = observation.playerY - observation.y;
   const distance = Math.hypot(dx, dy);
 
-  // Choose a spell for the current situation instead of always drawing a line.
+  // Choose a spell from the current situation (health, range, height, whether
+  // the player is pinned or charging). Returning null means hold fire this tick.
   if (!observation.casting && controller.attackTimer <= 0 && distance < 760) {
     spell = chooseSpell(observation, distance, dy);
-    attack = true;
-
-    // Heavier spells are used less frequently, leaving room for movement and
-    // giving the opponent a readable rhythm rather than a constant spell stream.
-    controller.attackTimer = spell === 'spiral' ? 2.2 : spell === 'zigzag' ? 1.9 : 1.65;
-    controller.attackTimer += Math.random() * 0.4;
+    if (spell) {
+      attack = true;
+      controller.attackTimer = spell === 'spiral' ? 2.2 : spell === 'zigzag' ? 1.9 : 1.65;
+      controller.attackTimer += Math.random() * 0.4;
+    }
   }
 
   // Lead moving targets for projectiles. Lightning is effectively instant, so
   // it aims at the player's current position instead of predicting far ahead.
   const projectileSpeed = spell === 'circle' ? 250 : spell === 'line' ? 900 : 0;
   const leadTime = projectileSpeed ? Math.min(1.1, distance / projectileSpeed) : 0;
-  const predictedX = dx + (observation.playerVelocityX || 0) * leadTime;
-  const predictedY = dy + (observation.playerVelocityY || 0) * leadTime;
-  const aim = normalise(predictedX, predictedY);
+  const vx = observation.playerVelocityX || 0;
+  const vy = observation.playerVelocityY || 0;
+  const aim = normalise(dx + vx * leadTime, dy + vy * leadTime);
 
-  // Black Hole takes 0.6s to cast. Place it where a moving opponent is likely
-  // to be when the cast completes, rather than directly on their current spot.
-  const targetPoint = {
-    x: observation.playerX + clamp((observation.playerVelocityX || 0) * 0.55, -150, 150),
-    y: observation.playerY + clamp((observation.playerVelocityY || 0) * 0.45, -90, 90)
-  };
+  // Black Hole placement. Defensive (the player is closing in, or the AI is
+  // low): sit just behind the player so their own momentum pulls them back and
+  // gives the AI room. Offensive (the player is standing or drifting): sit on
+  // their likely position so they can be pinned for follow-up spells.
+  let targetPoint;
+  if (isDefensive(observation)) {
+    const speed = Math.hypot(vx, vy);
+    const behind = speed > 10 ? { x: -vx / speed, y: -vy / speed } : { x: Math.sign(observation.x - observation.playerX) || 1, y: 0 };
+    targetPoint = { x: observation.playerX + behind.x * 110, y: observation.playerY + behind.y * 110 };
+  } else {
+    targetPoint = {
+      x: observation.playerX + clamp(vx * 0.55, -150, 150),
+      y: observation.playerY + clamp(vy * 0.45, -90, 90)
+    };
+  }
 
   return { move: controller.desiredDirection, jump, attack, spell, aim, targetPoint };
 }
 
-// The selection rules are deliberately situation-based and easy to tune.
-// Magic Bolt remains the reliable long-range option; the other spells have
-// narrower windows where their strengths make them worth committing to.
-function chooseSpell(observation, distance, verticalGap) {
-  // Prefer the instant strike when the player is charging: it can interrupt
-  // them before a slower area spell has time to become useful.
-  if (observation.playerCasting && distance <= 600) return 'zigzag';
+// Defensive means the player is closing in on the AI, or the AI is low on HP.
+function isDefensive(o) {
+  const towardAI = Math.sign(o.x - o.playerX) || 1;
+  const closingIn = (o.playerVelocityX || 0) * towardAI > 80;
+  return closingIn || o.aiHp < 40;
+}
 
-  const canUseBlackHole = !observation.blackHoleActive && distance >= 130 && distance <= 390;
-  if (canUseBlackHole && distance < 260 && Math.random() < 0.32) {
-    return 'spiral';
+// Priority-based spell choice. Health and situation decide; there are no dice
+// rolls and no same-spell restrictions, so repeated Fireballs are allowed.
+function chooseSpell(o, distance, verticalGap) {
+  const lowPlayer = o.playerHp <= 40;
+  const highPlayer = o.playerHp >= 70;
+  const lowAI = o.aiHp < 40;
+  const level = Math.abs(verticalGap) < 190;
+  const closingIn = isDefensive(o) && o.aiHp >= 40;
+
+  // 1. Interrupt a charging Black Hole with the instant strike.
+  if (o.playerCasting && distance <= 600) return 'zigzag';
+
+  // 2. Player is pinned inside our Black Hole: spam damage while they're stuck.
+  if (o.playerInAISphere) {
+    if (distance <= 600 && level) return 'zigzag';
+    if (distance >= 170 && distance <= 520) return 'circle';
+    return 'line';
   }
 
-  // Lightning is also useful against a nearby opponent when the fighters are
-  // roughly level, but it should not become the AI's only close-range attack.
-  if (distance <= 600 && Math.abs(verticalGap) < 190 && Math.random() < 0.42) {
-    return 'zigzag';
+  // 3. Black Hole, one at a time. Defensive when they're closing in or the AI
+  // is low; offensive (stun-lock) when they're standing still and the AI is healthy.
+  if (!o.blackHoleActive && distance >= 150 && distance <= 420) {
+    if (closingIn || lowAI) return 'spiral';
+    if (!closingIn && o.aiHp >= 60 && distance <= 300) return 'spiral';
   }
 
-  // Fireball hits harder but moves slowly; reserve it for medium/close range,
-  // where leading the opponent gives it a reasonable chance to connect.
-  if (distance >= 170 && distance <= 520 && Math.random() < 0.68) {
+  // 4. Close range: instant Lightning. Fireball is never used here, even when
+  // the AI is healthy, because it's slow to land up close.
+  if (distance <= 260) return 'zigzag';
+
+  // 5. Mid range: Fireball for damage. Low-HP players get a Magic Bolt poke
+  // when they aren't level, since Fireball is too slow to finish them.
+  if (distance <= 520) {
+    if (lowPlayer && !level) return 'line';
     return 'circle';
   }
 
+  // 6. Long range: Magic Bolt. Don't keep poking a healthy player from afar;
+  // hold fire and close the gap.
+  if (highPlayer) return null;
   return 'line';
 }
 

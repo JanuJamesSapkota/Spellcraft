@@ -823,6 +823,11 @@ class Arena extends Phaser.Scene {
         playerVelocityY: this.player.physicsZone.body.velocity.y,
         playerCasting: Boolean(this.casting),
         blackHoleActive: this.spheres.some((sphere) => sphere.owner === this.ai),
+        aiHp: this.ai.hp,
+        playerHp: this.player.hp,
+        // True when the player is inside a black hole the AI cast (within the pull range).
+        playerInAISphere: this.spheres.some((sphere) => sphere.owner === this.ai &&
+          Phaser.Math.Distance.Between(sphere.x, sphere.y, this.player.physicsZone.x, this.player.physicsZone.y) <= PULL_RANGE),
         grounded: aiBody.blocked.down || aiBody.touching.down,
         casting: Boolean(this.aiCasting)
       }, dt);
