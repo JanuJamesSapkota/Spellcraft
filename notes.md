@@ -139,3 +139,10 @@ The user says it is STILL broken after this commit. This is the current priority
 - This is the first spell-usage pass only. It does not yet add learned AI, defensive spell use, combos, difficulty profiles or improved platform navigation.
 - The generated line, circle, zigzag and spiral paths were checked against the current classifier in an isolated Node script; all four returned the expected labels. This does not verify Phaser integration or live match behaviour.
 - Runtime/browser testing has not yet been performed for this change. Verify that the generated gestures work in a live match, and observe whether spell selection feels varied but sensible.
+
+## 28 December 2026 (ChatGPT) — AI casting bar
+- Added a visible red progress bar above the AI fighter while it charges a spell. It fills over the cast duration (currently 0.6s for Black Hole).
+- The AI bar hides when the cast completes, is interrupted by damage, or the match ends. The player's existing orange casting bar is unchanged.
+- Implemented in `src/main.js`; code committed directly to `main`.
+- Not browser/runtime tested in this change.
+
