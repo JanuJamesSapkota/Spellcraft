@@ -25,10 +25,19 @@ const MAX_FALL_DAMAGE = 40; // keep even extreme falls from instantly defeating 
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
 const DAMAGE = { bolt: 12, fireball: 24, lightning: 9 }; // Fireball remains powerful, but no longer overwhelms the other spells
 const BOLT_COOLDOWN = 0.5; // stops easy-to-draw Magic Bolts being fired continuously
-// Spell categories make aiming behaviour explicit and easy to extend later.
-const SPELL_TYPES = { line: 'projectile', circle: 'projectile', zigzag: 'projectile', spiral: 'field' };
-// Only Black Hole charges up after drawing; a hit during the charge cancels it.
-const CAST_TIME = { line: 0, zigzag: 0, spiral: 0.8, circle: 0 }; // seconds
+// Delivery types and gameplay roles are separate: defensive spells still use
+// the shared gesture recogniser, but context determines which spell is cast.
+const SPELL_TYPES = {
+  line: 'projectile', circle: 'projectile', zigzag: 'projectile',
+  spiral: 'field', aegis: 'field'
+};
+const SPELL_CATEGORIES = {
+  line: 'offensive', circle: 'offensive', zigzag: 'offensive',
+  spiral: 'control', aegis: 'defensive', repel: 'defensive'
+};
+// Casts are interruptible. Aegis gets a short wind-up like Black Hole.
+const CAST_TIME = { line: 0, zigzag: 0, spiral: 0.8, circle: 0, aegis: 0.5 };
+const AEGIS_TIME = 2.5, AEGIS_RADIUS = 76, AEGIS_HITS = 2;
 
 // Home is the first scene players see. It keeps the menu deliberately simple
 // while giving each planned game mode a clear place in the navigation.
@@ -316,6 +325,7 @@ class Arena extends Phaser.Scene {
     this.facing = 1; // 1 = right, -1 = left
     this.projectiles = []; // bolts and fireballs
     this.spheres = [];
+    this.aegisFields = []; // temporary defensive fields, one per caster
     this.stroke = null; // mouse points while drawing
     this.casting = null; // player's spell that is charging up
     this.aiCasting = null; // opponent has its own cast so both sides can act independently
@@ -325,7 +335,9 @@ class Arena extends Phaser.Scene {
       .setOrigin(0, 0.5).setVisible(false);
     // setScrollFactor(0) keeps these fixed on screen when the camera moves
     this.strokeLine = this.add.graphics().setScrollFactor(0);
-    this.message = this.add.text(20, 20, 'Draw a line, circle, zigzag or spiral', { fontSize: '24px', color: '#1b1d22' }).setScrollFactor(0);
+    this.message = this.add.text(20, 20,
+      'Line: Bolt / Repel a shot  •  Circle: Fireball / Aegis around yourself  •  Zigzag: Lightning  •  Spiral: Black Hole',
+      { fontSize: '17px', color: '#1b1d22' }).setScrollFactor(0);
 
     this.input.on('pointerdown', (ptr) => {
       this.stroke = [{ x: ptr.x, y: ptr.y }];
@@ -498,11 +510,8 @@ class Arena extends Phaser.Scene {
     // A short per-fighter cooldown gives the easy straight-line spell a real
     // firing rhythm without slowing down the other, harder-to-draw gestures.
     if (shape === 'line' && this.time.now < (caster.nextBoltAt || 0)) return;
-    // One black hole each at a time, so they can't be chained to trap someone.
-    if (shape === 'spiral' && this.spheres.some((sphere) => sphere.owner === caster)) {
-      if (caster === this.player) this.message.setText('Black hole still active');
-      return;
-    }
+    // Circle and line gestures are context-sensitive: circle around yourself
+    // becomes Aegis; a line touching an incoming projectile becomes Repel.
     if (!shape) {
       if (caster === this.player) this.message.setText('Not recognised');
       return;
@@ -512,11 +521,31 @@ class Arena extends Phaser.Scene {
     const points = pointsAreWorld
       ? stroke.map((p) => ({ x: p.x, y: p.y }))
       : stroke.map((p) => ({ x: p.x + this.cameras.main.scrollX, y: p.y + this.cameras.main.scrollY }));
-    if (shape === 'line') caster.nextBoltAt = this.time.now + BOLT_COOLDOWN * 1000;
-    const castState = { shape, points, time: 0, type: SPELL_TYPES[shape], caster, aim };
+
+    let spell = shape;
+    if (shape === 'circle' && this.circleSurroundsCaster(points, caster)) {
+      spell = 'aegis';
+      if (this.aegisFields.some((field) => field.owner === caster)) {
+        if (caster === this.player) this.message.setText('Aegis already active');
+        return;
+      }
+    }
+    if (shape === 'spiral' && this.spheres.some((sphere) => sphere.owner === caster)) {
+      if (caster === this.player) this.message.setText('Black hole still active');
+      return;
+    }
+    if (shape === 'line' && this.tryRepel(points, caster)) {
+      if (caster === this.player) this.message.setText('Repel!');
+      return;
+    }
+    if (spell === 'line') caster.nextBoltAt = this.time.now + BOLT_COOLDOWN * 1000;
+    const castState = {
+      shape, spell, points, time: 0, type: SPELL_TYPES[spell] || SPELL_TYPES[shape],
+      category: SPELL_CATEGORIES[spell], caster, aim
+    };
     if (caster === this.player) {
       this.casting = castState;
-      this.message.setText('Casting...');
+      this.message.setText(spell === 'aegis' ? 'Casting Aegis...' : 'Casting...');
     } else {
       this.aiCasting = castState;
     }
@@ -533,7 +562,7 @@ class Arena extends Phaser.Scene {
       return;
     }
     c.time += dt;
-    const needed = CAST_TIME[c.shape];
+    const needed = CAST_TIME[c.spell];
     if (c.time >= needed) {
       if (caster === this.player) {
         this.casting = null;
@@ -542,7 +571,7 @@ class Arena extends Phaser.Scene {
         this.aiCasting = null;
         this.aiCastBar.setVisible(false);
       }
-      this.cast(c.shape, c.points, caster, c.aim);
+      this.cast(c.spell, c.points, caster, c.aim);
       return;
     }
     if (caster === this.player) {
@@ -566,32 +595,96 @@ class Arena extends Phaser.Scene {
     return { x: dx / length, y: dy / length };
   }
 
-  cast(shape, stroke, caster = this.player, suppliedAim = null) {
-    // Directional spells use the aim captured when the player releases the
-    // mouse (or the AI controller's supplied aim). The gesture only identifies
-    // which spell is being cast, so a downward-drawn Lightning can fire sideways.
-    // Area spells such as Black Hole continue to use the gesture's position.
-    const aim = SPELL_TYPES[shape] === 'projectile'
+  cast(spell, stroke, caster = this.player, suppliedAim = null) {
+    // Directional spells use captured aim; field spells use their gesture position.
+    const aim = SPELL_TYPES[spell] === 'projectile'
       ? (suppliedAim || this.getCursorDirection(caster))
       : null;
     // Only your own spells are announced, so the AI can't overwrite your messages.
     const announce = (text) => { if (caster === this.player) this.message.setText(text); };
-    if (shape === 'line') {
+    if (spell === 'aegis') {
+      this.createAegis(caster);
+      announce('Aegis!');
+    } else if (spell === 'line') {
       this.shoot(this.add.rectangle(0, 0, 40, 6, 0x378add), BOLT_SPEED, DAMAGE.bolt, 20, aim, caster);
       this.projectiles[this.projectiles.length - 1].knockback = 'bolt';
       announce('Magic bolt!');
-    } else if (shape === 'circle') {
+    } else if (spell === 'circle') {
       this.shoot(this.add.circle(0, 0, 26, 0xd85a30), FIREBALL_SPEED, DAMAGE.fireball, 26, aim, caster);
       this.projectiles[this.projectiles.length - 1].knockback = 'fireball';
       announce('Fireball!');
-    } else if (shape === 'zigzag') {
+    } else if (spell === 'zigzag') {
       this.lightning(aim, caster);
       announce('Lightning!');
-    } else if (shape === 'spiral') {
+    } else if (spell === 'spiral') {
       // Each black hole remembers its caster so it can pull opponents without affecting its owner.
       this.pullSphere(stroke, caster);
       announce('Black hole!');
     }
+  }
+
+  // Aegis has two blocks and a fixed lifetime. A caster cannot refresh it
+  // while it is active, so the field always has a vulnerability window.
+  createAegis(owner) {
+    const visual = this.add.circle(owner.x, owner.y - 48, AEGIS_RADIUS, 0x45a9ff, 0.16)
+      .setStrokeStyle(4, 0x69c4ff, 0.95)
+      .setDepth(2);
+    this.aegisFields.push({ owner, visual, timeLeft: AEGIS_TIME, hitsRemaining: AEGIS_HITS });
+  }
+
+  // A circle becomes Aegis only when it is centred around the caster.
+  // Circles drawn elsewhere keep their original Fireball behaviour.
+  circleSurroundsCaster(points, caster) {
+    if (points.length < 8) return false;
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+    const centreX = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const centreY = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const radius = (Math.max(...xs) - Math.min(...xs) +
+      Math.max(...ys) - Math.min(...ys)) / 4;
+    return radius >= 24 && radius <= 115 &&
+      Math.hypot(centreX - caster.x, centreY - (caster.y - 48)) <= radius * 0.55;
+  }
+
+  // A line gesture becomes Repel only when it physically crosses a hostile
+  // projectile. The stroke's start-to-end direction controls the deflection.
+  tryRepel(points, caster) {
+    if (points.length < 2) return false;
+    const first = points[0], last = points[points.length - 1];
+    const dx = last.x - first.x, dy = last.y - first.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 20) return false;
+    const direction = { x: dx / length, y: dy / length };
+
+    for (const projectile of this.projectiles) {
+      if (projectile.owner === caster) continue;
+      let crossed = false;
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        const sx = b.x - a.x, sy = b.y - a.y;
+        const segmentLengthSq = sx * sx + sy * sy || 1;
+        const t = Phaser.Math.Clamp(
+          ((projectile.x - a.x) * sx + (projectile.y - a.y) * sy) / segmentLengthSq,
+          0, 1
+        );
+        const nearestX = a.x + sx * t, nearestY = a.y + sy * t;
+        if (Math.hypot(projectile.x - nearestX, projectile.y - nearestY) <= projectile.size + 18) {
+          crossed = true;
+          break;
+        }
+      }
+      if (!crossed) continue;
+
+      const speed = Math.hypot(projectile.vx, projectile.vy) || BOLT_SPEED;
+      projectile.vx = direction.x * speed;
+      projectile.vy = direction.y * speed;
+      projectile.directionX = direction.x;
+      projectile.directionY = direction.y;
+      projectile.owner = caster;
+      projectile.setFillStyle(0x398cff);
+      return true;
+    }
+    return false;
   }
 
   // Launch a projectile along its captured cursor direction, not player facing.
@@ -775,12 +868,36 @@ class Arena extends Phaser.Scene {
     this.updateCast(dt, this.player);
     if (this.aiEnabled) this.updateCast(dt, this.ai);
 
+    // Keep each Aegis field attached to its caster and expire it independently.
+    this.aegisFields = this.aegisFields.filter((field) => {
+      field.timeLeft -= dt;
+      field.visual.setPosition(field.owner.x, field.owner.y - 48);
+      if (field.timeLeft <= 0 || field.owner.hp <= 0) {
+        field.visual.destroy();
+        return false;
+      }
+      return true;
+    });
+
     // Cursor-aimed projectiles travel on both axes and are removed outside the arena.
     for (const thing of this.projectiles) {
       thing.x += thing.vx * dt;
       thing.y += thing.vy * dt;
     }
     this.projectiles = this.projectiles.filter((thing) => {
+      // Aegis absorbs hostile projectiles before fighter hit detection.
+      const shield = this.aegisFields.find((field) => field.owner !== thing.owner &&
+        Math.hypot(thing.x - field.owner.physicsZone.x, thing.y - field.owner.physicsZone.y) < AEGIS_RADIUS + thing.size);
+      if (shield) {
+        shield.hitsRemaining -= 1;
+        thing.destroy();
+        if (shield.hitsRemaining <= 0) {
+          shield.visual.destroy();
+          this.aegisFields = this.aegisFields.filter((field) => field !== shield);
+        }
+        return false;
+      }
+
       // Check distance to each dummy's body centre so diagonal shots hit reliably.
       const hit = this.combatants.find((figure) => figure !== thing.owner && figure.hp > 0 &&
         Math.hypot(thing.x - figure.physicsZone.x, thing.y - figure.physicsZone.y) < thing.size + 55);
@@ -848,7 +965,12 @@ class Arena extends Phaser.Scene {
         playerInAISphere: this.spheres.some((sphere) => sphere.owner === this.ai &&
           Phaser.Math.Distance.Between(sphere.x, sphere.y, this.player.physicsZone.x, this.player.physicsZone.y) <= PULL_RANGE),
         grounded: aiBody.blocked.down || aiBody.touching.down,
-        casting: Boolean(this.aiCasting)
+        casting: Boolean(this.aiCasting),
+        projectiles: this.projectiles
+          .filter((projectile) => projectile.owner === this.player)
+          .map((projectile) => ({
+            x: projectile.x, y: projectile.y, vx: projectile.vx, vy: projectile.vy
+          }))
       }, dt);
       // Do not let normal AI movement overwrite the pull force. The black hole
       // temporarily owns both axes while the opponent is inside its attraction.
