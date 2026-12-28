@@ -29,7 +29,7 @@ const BOLT_COOLDOWN = 0.5; // stops easy-to-draw Magic Bolts being fired continu
 // the shared gesture recogniser, but context determines which spell is cast.
 const SPELL_TYPES = {
   line: 'projectile', circle: 'projectile', zigzag: 'projectile',
-  spiral: 'field', aegis: 'field'
+  spiral: 'control', aegis: 'control'
 };
 const SPELL_CATEGORIES = {
   line: 'offensive', circle: 'offensive', zigzag: 'offensive',
@@ -600,7 +600,7 @@ class Arena extends Phaser.Scene {
   }
 
   cast(spell, stroke, caster = this.player, suppliedAim = null) {
-    // Directional spells use captured aim; field spells use their gesture position.
+    // Directional spells use captured aim; control spells use their gesture position.
     const aim = SPELL_TYPES[spell] === 'projectile'
       ? (suppliedAim || this.getCursorDirection(caster))
       : null;
