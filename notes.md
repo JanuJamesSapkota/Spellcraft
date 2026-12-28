@@ -127,3 +127,15 @@ The user says it is STILL broken after this commit. This is the current priority
 - AI now routes across platforms to reach the player (`src/aiMove.js`). It doesn't yet dodge saws or bottom/side spikes.
 - Black solid platforms (never climbing steps, level 2+), small blocks on some platforms, and a player-sized wall replaces the big block. Pillars stay on the floor only.
 - AI rebuilt (28 December): rehearses each jump, dodges saws, and no longer strafes off the player's platform. Open: it sometimes stalls on the floor (1 of 16 test climbs), cause not yet known.
+
+
+## AI spell usage (ChatGPT, 28 December 2026)
+
+- The AI now chooses between all four recognised spell shapes instead of only Magic Bolt.
+- Selection is situational: Magic Bolt is the dependable longer-range option; Fireball is favoured at medium/close range; Lightning can punish a casting opponent or a nearby target; Black Hole is considered at close range when the AI does not already have an active sphere.
+- Fireball and Magic Bolt aim with a short prediction based on the player's current velocity. Lightning aims at the player's current position. Black Hole's generated spiral is centred on a short predicted target position to account for its 0.6s cast.
+- AI gestures are generated in world coordinates and still pass through `classify()` and `startCast()`; the spell system is not bypassed.
+- `src/ai.js` exports `createSpellGesture()` for line, circle, zigzag and spiral paths. `src/main.js` passes player velocity, casting state and the AI's active-Black-Hole state into the controller.
+- This is the first spell-usage pass only. It does not yet add learned AI, defensive spell use, combos, difficulty profiles or improved platform navigation.
+- The generated line, circle, zigzag and spiral paths were checked against the current classifier in an isolated Node script; all four returned the expected labels. This does not verify Phaser integration or live match behaviour.
+- Runtime/browser testing has not yet been performed for this change. Verify that the generated gestures work in a live match, and observe whether spell selection feels varied but sensible.
