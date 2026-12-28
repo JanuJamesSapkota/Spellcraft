@@ -167,3 +167,9 @@ The user says it is STILL broken after this commit. This is the current priority
 - The AI bar is also explicitly hidden when the match ends.
 - This removes the mismatched centred background / left-anchored fill that caused the yellow bar to sit off-centre.
 - Updated `src/main.js` and this handoff note. Not browser/runtime tested.
+
+
+## 28 December 2026 (ChatGPT) — Black Hole cast-time balance
+- Increased the interruptible Black Hole casting period from 0.6 seconds to 1.8 seconds.
+- This gives opponents more time to interrupt or reposition before the pull field appears, particularly when arena obstacles restrict movement.
+- No other spell timings, Black Hole duration, pull strength, or cooldown behaviour were changed.
