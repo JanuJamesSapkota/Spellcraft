@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { classify } from './spells.js';
 import { createAIController, updateAIController, createBoltGesture } from './ai.js';
-import { createObstacles, updateObstacles, obstacleAt, breakPlatform, surfaceAt, isGrounded, surfacesFor } from './obstacles.js';
-import { navigate } from './aiMove.js';
+import { createObstacles, updateObstacles, obstacleAt, breakPlatform, surfaceAt, isGrounded, surfacesFor, sawsFor } from './obstacles.js';
+import { control } from './aiMove.js';
 
 const VIEW_W = 1280, VIEW_H = 720;
 const ARENA_W = 2400, FLOOR_Y = 620, WALL = 40;
@@ -826,25 +826,18 @@ class Arena extends Phaser.Scene {
       // temporarily owns both axes while the opponent is inside its attraction.
       if (!this.pulledCombatants?.has(this.ai)) {
         this.fadeKnockback(this.ai, dt);
-        // if the player is on a different surface, follow a route to them
-        const route = navigate(this.aiController, {
+        // route to the player, dodging saws; aiMove.js rehearses each jump first
+        const step = control(this.aiController, {
           surfaces: surfacesFor(this, FLOOR_Y, WALL, ARENA_W - WALL),
+          saws: sawsFor(this),
           x: aiBody.center.x,
           feet: aiBody.bottom,
-          grounded: isGrounded(aiBody),
+          grounded: isGrounded(aiBody) && aiBody.velocity.y >= 0,
           playerX: this.player.physicsZone.body.center.x,
           playerFeet: this.player.physicsZone.body.bottom
-        });
-        if (route) {
-          decision.move = route.move;
-          decision.jump = false;
-        }
-        aiBody.setVelocityX(decision.move * SPEED * (route ? 1 : 0.78) + this.ai.kbX); // full speed to make jumps
-        if (route?.jump) aiBody.setVelocityY(-JUMP);
-        // hop when walking into a block
-        const stuck = isGrounded(aiBody) && (aiBody.blocked.left || aiBody.blocked.right);
-        if (stuck && !route?.jump) aiBody.setVelocityY(-JUMP);
-        else if (decision.jump) aiBody.setVelocityY(-JUMP * 0.9);
+        }, decision.move);
+        aiBody.setVelocityX(step.move * SPEED + this.ai.kbX);
+        if (step.jump) aiBody.setVelocityY(-JUMP);
       }
       this.syncFigureToPhysics(this.ai);
 
