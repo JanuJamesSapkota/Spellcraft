@@ -159,3 +159,11 @@ The user says it is STILL broken after this commit. This is the current priority
 - Reduced Fireball damage from 30 to 24 because its previous damage was overpowering in combat.
 - Magic Bolt remains 12 damage and Lightning remains 9 damage; no other spell properties changed.
 - Updated `src/main.js` and this handoff note. Not browser/runtime tested.
+
+
+## 28 December 2026 (ChatGPT) — AI casting bar alignment
+- Replaced the AI's separate dark background plus yellow fill with a single 50×5 yellow bar, matching the player's bar setup.
+- The AI bar now uses the same left-centred origin, head offset and progress scaling as the player's bar, positioned from the AI fighter's current coordinates on each cast update.
+- The AI bar is also explicitly hidden when the match ends.
+- This removes the mismatched centred background / left-anchored fill that caused the yellow bar to sit off-centre.
+- Updated `src/main.js` and this handoff note. Not browser/runtime tested.
