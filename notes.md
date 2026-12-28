@@ -173,3 +173,12 @@ The user says it is STILL broken after this commit. This is the current priority
 - Set the interruptible Black Hole casting period to 0.8 seconds (corrected from an initially mistaken 1.8-second change).
 - This gives opponents more time to interrupt or reposition before the pull field appears, particularly when arena obstacles restrict movement.
 - No other spell timings, Black Hole duration, pull strength, or cooldown behaviour were changed.
+
+
+## 28 December 2026 (ChatGPT) — Defensive spells: Aegis and Repel
+- Added two context-sensitive defensive spells while preserving the shared gesture system:
+  - **Aegis:** draw a circle centred around your own fighter. It has an interruptible 0.5-second cast, lasts 2.5 seconds, absorbs up to two hostile projectiles, and only one field per caster can exist at once. Circles drawn elsewhere remain Fireballs.
+  - **Repel:** draw a line that physically crosses a hostile projectile. The projectile is redirected along the stroke's start-to-end direction and changes owner. Lines that do not touch a hostile projectile remain Magic Bolts.
+- Defensive spells are classified separately from offensive spells; Black Hole remains a control/field spell. No separate spell menu or alternate casting system was introduced.
+- Added basic rule-based AI reactions: it can attempt Repel against an imminent projectile or begin Aegis when it has enough warning. Fireball's AI-generated circle is drawn ahead of the caster so it is not mistaken for Aegis.
+- Aegis duration, radius and two-hit durability are initial balance values for playtesting. Runtime/browser testing has not yet been performed.
