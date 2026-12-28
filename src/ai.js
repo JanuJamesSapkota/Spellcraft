@@ -53,7 +53,7 @@ export function updateAIController(controller, observation, dt) {
   const distance = Math.hypot(dx, dy);
 
   // While the player is stuck in our Black Hole, fire much faster.
-  if (observation.playerInAISphere) controller.attackTimer = Math.min(controller.attackTimer, 0.5);
+  if (observation.playerInAISphere) controller.attackTimer = Math.min(controller.attackTimer, BLACK_HOLE_FIRE_GAP);
 
   // Choose a spell from the current situation (health, range, height, whether
   // the player is pinned or charging). Returning null means hold fire this tick.
@@ -73,7 +73,10 @@ export function updateAIController(controller, observation, dt) {
         : spell === 'repel' ? 0.8
         : spell === 'zigzag' ? 1.9 : 1.65;
       controller.attackTimer += Math.random() * 0.4;
-      if (observation.playerInAISphere && spell === 'circle') controller.attackTimer = 0.5;
+      // Match the player's measured pace: 13 Fireballs in 10s is about 0.77s apart.
+      if (observation.playerInAISphere && spell === 'circle') {
+        controller.attackTimer = BLACK_HOLE_FIRE_GAP + (Math.random() - 0.5) * 0.2;
+      }
       if (spell === 'aegis' || spell === 'repel') {
         controller.defenseTimer = 1.1;
       }
@@ -113,6 +116,9 @@ export function updateAIController(controller, observation, dt) {
 
   return { move: controller.desiredDirection, jump, attack, spell, aim, targetPoint };
 }
+
+// Gap between Fireballs while the player is pinned in our Black Hole (seconds).
+const BLACK_HOLE_FIRE_GAP = 0.77;
 
 // Defensive means the player is closing in on the AI, or the AI is low on HP.
 function isDefensive(o) {
