@@ -23,7 +23,7 @@ const FALL_DAMAGE_THRESHOLD = 950; // above a normal jump (lands at 700); only b
 const FALL_DAMAGE_SCALE = 0.04; // damage per px/s above the threshold
 const MAX_FALL_DAMAGE = 40; // keep even extreme falls from instantly defeating a full-health figure
 const DUMMY_GROUND_DRAG = 1200; // friction applied only after a dummy lands
-const DAMAGE = { bolt: 6, fireball: 30, lightning: 14 }; // first balance pass: Bolt is light pressure, Lightning is a heavier directional hit
+const DAMAGE = { bolt: 12, fireball: 30, lightning: 9 }; // Magic Bolt is the stronger basic hit; Lightning is a lighter directional strike
 const BOLT_COOLDOWN = 0.5; // stops easy-to-draw Magic Bolts being fired continuously
 // Spell categories make aiming behaviour explicit and easy to extend later.
 const SPELL_TYPES = { line: 'projectile', circle: 'projectile', zigzag: 'projectile', spiral: 'field' };
