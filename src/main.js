@@ -205,8 +205,7 @@ class Home extends Phaser.Scene {
       // Play vs AI launches the new opponent mode; online remains a placeholder.
       button.on('pointerdown', () => {
         if (label === 'Play vs AI') {
-          this.closePlayPopup();
-          this.scene.start('Arena', { mode: 'ai' });
+          this.showDifficultyPopup();
         } else {
           this.showPlaceholder(label.toUpperCase());
         }
@@ -216,6 +215,58 @@ class Home extends Phaser.Scene {
 
     makeChoice(365, 'Play vs AI');
     makeChoice(445, 'Play Online');
+  }
+
+  // Pick an AI difficulty before the match. Normal is the current AI; the
+  // other levels are placeholders until their behaviour is written.
+  showDifficultyPopup() {
+    this.closePlayPopup();
+    this.playPopup = this.add.container(0, 0).setDepth(100);
+    const overlay = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, 0x080a10, 0.72).setInteractive();
+    const panel = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, 520, 480, 0x292e39, 1)
+      .setStrokeStyle(2, 0x7771a8, 0.9);
+    const heading = this.add.text(VIEW_W / 2, 170, 'DIFFICULTY', {
+      fontFamily: 'Georgia, Times New Roman, serif',
+      fontSize: '36px',
+      fontStyle: 'bold',
+      color: '#f1efff',
+      shadow: { offsetX: 0, offsetY: 0, color: '#8c72ff', blur: 14, fill: true }
+    }).setOrigin(0.5);
+    this.playPopup.add([overlay, panel, heading]);
+
+    const makeLevel = (y, label, playable) => {
+      const button = this.add.rectangle(VIEW_W / 2, y, 340, 56, 0x454b59, 1)
+        .setStrokeStyle(1, 0x777f91, 0.9)
+        .setInteractive({ useHandCursor: true });
+      const text = this.add.text(VIEW_W / 2, y, label, {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '21px',
+        fontStyle: 'bold',
+        color: playable ? '#f0f1f5' : '#8a8f9e'
+      }).setOrigin(0.5);
+      button.on('pointerover', () => button.setFillStyle(0x596174, 1));
+      button.on('pointerout', () => button.setFillStyle(0x454b59, 1));
+      button.on('pointerdown', () => {
+        if (playable) {
+          this.closePlayPopup();
+          this.scene.start('Arena', { mode: 'ai', difficulty: 'normal' });
+        } else {
+          this.showPlaceholder(`${label.toUpperCase()} AI`);
+        }
+      });
+      this.playPopup.add([button, text]);
+    };
+
+    makeLevel(255, 'Easy', false);
+    makeLevel(325, 'Normal', true);
+    makeLevel(395, 'Hard', false);
+    makeLevel(465, 'Inhuman', false);
+
+    const back = this.add.text(VIEW_W / 2, 540, '← Back', {
+      fontFamily: 'Arial, sans-serif', fontSize: '20px', color: '#d9dbe3'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    back.on('pointerdown', () => this.showPlayPopup());
+    this.playPopup.add(back);
   }
 
   // Remove the complete modal so the home screen is usable again.
