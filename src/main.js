@@ -801,6 +801,16 @@ class Arena extends Phaser.Scene {
       const nearestX = startX + direction.x * along;
       const nearestY = startY + direction.y * along;
       if (Math.hypot(targetX - nearestX, targetY - nearestY) < 55) {
+        // An active Aegis absorbs the strike and uses up one of its hits.
+        const shield = this.aegisFields.find((field) => field.owner === d);
+        if (shield) {
+          shield.hitsRemaining -= 1;
+          if (shield.hitsRemaining <= 0) {
+            shield.visual.destroy();
+            this.aegisFields = this.aegisFields.filter((field) => field !== shield);
+          }
+          continue;
+        }
         this.damage(d, DAMAGE.lightning);
       }
     }
