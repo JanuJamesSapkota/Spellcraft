@@ -177,8 +177,8 @@ The user says it is STILL broken after this commit. This is the current priority
 
 ## 28 December 2026 (ChatGPT) — Defensive spells: Aegis and Repel
 - Added two context-sensitive defensive spells while preserving the shared gesture system:
-  - **Aegis:** draw a circle centred around your own fighter. It has an interruptible 0.5-second cast, lasts 2.5 seconds, absorbs up to two hostile projectiles, and only one field per caster can exist at once. Circles drawn elsewhere remain Fireballs.
+  - **Aegis:** draw a circle centred around your own fighter. It has an interruptible 0.5-second cast, lasts 2.5 seconds, absorbs up to two hostile projectiles, and only one field per caster can exist at once. After it expires or breaks, it has a 2-second recovery before another cast can begin. Circles drawn elsewhere remain Fireballs.
   - **Repel:** draw a line that physically crosses a hostile projectile. The projectile is redirected along the stroke's start-to-end direction and changes owner. Lines that do not touch a hostile projectile remain Magic Bolts.
 - Defensive spells are classified separately from offensive spells; Black Hole remains a control/field spell. No separate spell menu or alternate casting system was introduced.
 - Added basic rule-based AI reactions: it can attempt Repel against an imminent projectile or begin Aegis when it has enough warning. Fireball's AI-generated circle is drawn ahead of the caster so it is not mistaken for Aegis.
-- Aegis duration, radius and two-hit durability are initial balance values for playtesting. Runtime/browser testing has not yet been performed.
+- Aegis duration, radius, two-hit durability and 2-second recovery are initial balance values for playtesting. Repel is checked before the Magic Bolt cooldown so defensive timing is never blocked by offensive rate limiting. Runtime/browser testing has not yet been performed.
