@@ -775,6 +775,35 @@ class Arena extends Phaser.Scene {
       if (wall.type === 'breakable') breakPlatform(this, wall);
       strikeRange = d;
     }
+    // An opposing Aegis bubble stops the strike where it first touches the edge.
+    let blocker = null, blockX = 0, blockY = 0;
+    for (const field of this.aegisFields) {
+      if (field.owner === caster) continue;
+      const cx = field.owner.physicsZone.x, cy = field.owner.physicsZone.y;
+      const t = (cx - startX) * direction.x + (cy - startY) * direction.y;
+      const px = startX + direction.x * t, py = startY + direction.y * t;
+      const gap = Math.hypot(cx - px, cy - py);
+      if (t <= 0 || gap >= AEGIS_RADIUS) continue;
+      const entry = t - Math.sqrt(AEGIS_RADIUS * AEGIS_RADIUS - gap * gap);
+      if (entry < strikeRange && entry >= 0) {
+        strikeRange = entry;
+        blocker = field;
+      }
+    }
+    if (blocker) {
+      blockX = startX + direction.x * strikeRange;
+      blockY = startY + direction.y * strikeRange;
+      blocker.hitsRemaining -= 1;
+      // Flash the bubble and spark where the bolt stops.
+      this.tweens.add({ targets: blocker.visual, alpha: 0.6, duration: 90, yoyo: true });
+      const spark = this.add.circle(blockX, blockY, 14, 0xffffff, 0.9).setDepth(3);
+      this.tweens.add({ targets: spark, scale: 2.2, alpha: 0, duration: 260, onComplete: () => spark.destroy() });
+      if (blocker.hitsRemaining <= 0) {
+        blocker.visual.destroy();
+        this.aegisFields = this.aegisFields.filter((field) => field !== blocker);
+      }
+    }
+
     const g = this.add.graphics();
     g.lineStyle(5, 0xef9f27);
     g.beginPath();
@@ -801,22 +830,6 @@ class Arena extends Phaser.Scene {
       const nearestX = startX + direction.x * along;
       const nearestY = startY + direction.y * along;
       if (Math.hypot(targetX - nearestX, targetY - nearestY) < 55) {
-        // An active Aegis absorbs the strike and uses up one of its hits.
-        const shield = this.aegisFields.find((field) => field.owner === d);
-        if (shield) {
-          shield.hitsRemaining -= 1;
-          // Show the block: flash the bubble and spark where the strike meets it.
-          this.tweens.add({ targets: shield.visual, alpha: 0.6, duration: 90, yoyo: true });
-          const edgeX = shield.visual.x - direction.x * AEGIS_RADIUS;
-          const edgeY = shield.visual.y - direction.y * AEGIS_RADIUS;
-          const spark = this.add.circle(edgeX, edgeY, 14, 0xffffff, 0.9).setDepth(3);
-          this.tweens.add({ targets: spark, scale: 2.2, alpha: 0, duration: 260, onComplete: () => spark.destroy() });
-          if (shield.hitsRemaining <= 0) {
-            shield.visual.destroy();
-            this.aegisFields = this.aegisFields.filter((field) => field !== shield);
-          }
-          continue;
-        }
         this.damage(d, DAMAGE.lightning);
       }
     }
