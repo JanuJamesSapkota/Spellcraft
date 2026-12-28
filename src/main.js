@@ -805,6 +805,12 @@ class Arena extends Phaser.Scene {
         const shield = this.aegisFields.find((field) => field.owner === d);
         if (shield) {
           shield.hitsRemaining -= 1;
+          // Show the block: flash the bubble and spark where the strike meets it.
+          this.tweens.add({ targets: shield.visual, alpha: 0.6, duration: 90, yoyo: true });
+          const edgeX = shield.visual.x - direction.x * AEGIS_RADIUS;
+          const edgeY = shield.visual.y - direction.y * AEGIS_RADIUS;
+          const spark = this.add.circle(edgeX, edgeY, 14, 0xffffff, 0.9).setDepth(3);
+          this.tweens.add({ targets: spark, scale: 2.2, alpha: 0, duration: 260, onComplete: () => spark.destroy() });
           if (shield.hitsRemaining <= 0) {
             shield.visual.destroy();
             this.aegisFields = this.aegisFields.filter((field) => field !== shield);
