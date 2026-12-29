@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="moss" x1="66" y1="22" x2="451" y2="490" gradientUnits="userSpaceOnUse"><stop stop-color="#62764B"/><stop offset="1" stop-color="#2E4231"/></linearGradient>
+    <linearGradient id="page" x1="155" y1="166" x2="356" y2="370" gradientUnits="userSpaceOnUse"><stop stop-color="#F3E8CC"/><stop offset="1" stop-color="#D9C99F"/></linearGradient>
+    <linearGradient id="cover" x1="148" y1="157" x2="352" y2="373" gradientUnits="userSpaceOnUse"><stop stop-color="#514332"/><stop offset="1" stop-color="#332D25"/></linearGradient>
+    <filter id="shadow" x="104" y="116" width="304" height="300" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feDropShadow dx="0" dy="13" stdDeviation="12" flood-color="#17251A" flood-opacity=".45"/></filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#moss)"/>
+  <circle cx="256" cy="256" r="178" fill="none" stroke="#CBD0A7" stroke-opacity=".17" stroke-width="2"/>
+  <circle cx="256" cy="256" r="164" fill="none" stroke="#CBD0A7" stroke-opacity=".1" stroke-width="2" stroke-dasharray="2 10"/>
+  <!-- closed leather cover and warm, open pages -->
+  <g filter="url(#shadow)">
+    <path d="M145 174c37-13 75-7 111 17v191c-36-24-74-30-111-17-10 4-20-4-20-15V193c0-9 8-16 20-19Z" fill="url(#cover)" stroke="#2A271F" stroke-width="5"/>
+    <path d="M367 174c-37-13-75-7-111 17v191c36-24 74-30 111-17 10 4 20-4 20-15V193c0-9-8-16-20-19Z" fill="url(#cover)" stroke="#2A271F" stroke-width="5"/>
+    <path d="M154 189c34-9 67-3 102 20v151c-35-20-68-25-102-15-5 1-9-3-9-8V199c0-5 4-9 9-10Z" fill="url(#page)"/>
+    <path d="M358 189c-34-9-67-3-102 20v151c35-20 68-25 102-15 5 1 9-3 9-8V199c0-5-4-9-9-10Z" fill="url(#page)"/>
+  </g>
+  <path d="M256 208v151" stroke="#5A4933" stroke-width="10" stroke-linecap="round"/>
+  <path d="M170 225c21-5 42-3 63 5m-63 23c20-5 40-3 60 4m-60 22c18-4 36-3 54 3m118-57c-21-5-42-3-63 5m63 23c-20-5-40-3-60 4m60 22c-18-4-36-3-54 3" fill="none" stroke="#8D8062" stroke-width="4" stroke-linecap="round" opacity=".65"/>
+  <!-- small botanical arcane sigil -->
+  <path d="M256 250c-21 17-23 42 0 62 23-20 21-45 0-62Z" fill="none" stroke="#75825A" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M256 259v41m0-24c-8-10-15-12-22-11m22 22c8-10 15-12 22-11" fill="none" stroke="#75825A" stroke-width="4" stroke-linecap="round"/>
+  <path d="M256 105v24m0 254v24M105 256h24m254 0h24" stroke="#C7CBA5" stroke-width="4" stroke-linecap="round" opacity=".72"/>
+  <path d="m256 128 5 13 13 5-13 5-5 13-5-13-13-5 13-5 5-13Zm151 123 4 10 10 4-10 4-4 10-4-10-10-4 10-4 4-10ZM105 247l4 10 10 4-10 4-4 10-4-10-10-4 10-4 4-10Z" fill="#D5D7B5"/>
+  <circle cx="160" cy="125" r="3" fill="#D5D7B5"/><circle cx="351" cy="389" r="3" fill="#D5D7B5"/>
+</svg>
