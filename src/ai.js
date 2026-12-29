@@ -1,6 +1,6 @@
-// ai.js
-// Stage 1 uses readable rules, but keeps perception and decisions separate
-// from Phaser so this controller can later be replaced by a trained policy.
+// ai.js - the Normal difficulty. Readable rules, with perception and decisions
+// kept separate from Phaser. ai/brain.js connects it to the game.
+import { BOLT_SPEED, FIREBALL_SPEED } from './config.js';
 
 export function createAIController() {
   return {
@@ -85,7 +85,7 @@ export function updateAIController(controller, observation, dt) {
 
   // Lead moving targets for projectiles. Lightning is effectively instant, so
   // it aims at the player's current position instead of predicting far ahead.
-  const projectileSpeed = spell === 'circle' ? 250 : spell === 'line' ? 900 : 0;
+  const projectileSpeed = spell === 'circle' ? FIREBALL_SPEED : spell === 'line' ? BOLT_SPEED : 0;
   const leadTime = projectileSpeed ? Math.min(1.1, distance / projectileSpeed) : 0;
   const vx = observation.playerVelocityX || 0;
   const vy = observation.playerVelocityY || 0;
