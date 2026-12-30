@@ -14,7 +14,7 @@ let playwright;
 try { playwright = require('playwright'); } catch { playwright = require('/usr/lib/node_modules/playwright'); }
 
 // screen clicks that lead from the title screen to a Hard match
-const MENU = [[480, 665], [640, 365], [640, 395]];
+const MENU = [[640, 364], [182, 266], [182, 646]]; // PLAY, HARD, FIGHT!
 
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -51,7 +51,10 @@ try {
   check(active, 'menu clicks start a match');
   if (!active) throw new Error('no match to test');
   check(await arena((s) => s.difficulty) === 'hard', 'it is a Hard match', await arena((s) => `${s.difficulty}, ${s.theme.id}`));
-  await wait(2500);
+  // software rendering can run slowly, so wait for game time, not a fixed delay
+  await page.waitForFunction(() => window.spellcraft.scene.getScene('Arena').intro <= 0, null, { timeout: 30000 });
+  await wait(500);
+  console.log(`     frame rate here: ${Math.round(await page.evaluate(() => window.spellcraft.loop.actualFps))} fps`);
   await shot('2-match');
 
   // keep the AI out of the way while the controls are tested
@@ -62,11 +65,18 @@ try {
   });
 
   const before = await arena((s) => s.player.cx);
-  await page.keyboard.down('d'); await wait(600); await page.keyboard.up('d');
+  // random arenas: a block right beside the spawn is not an input failure
+  const press = async (key, side) => {
+    await page.keyboard.down(key); await wait(600);
+    const walled = await arena((s, side) => s.player.body.blocked[side], side);
+    await page.keyboard.up(key);
+    return walled;
+  };
+  const walledRight = await press('d', 'right');
   const after = await arena((s) => s.player.cx);
-  check(after > before + 40, 'D moves right', `${Math.round(before)} -> ${Math.round(after)}`);
-  await page.keyboard.down('a'); await wait(600); await page.keyboard.up('a');
-  check(await arena((s) => s.player.cx) < after - 40, 'A moves left');
+  check(after > before + 40 || walledRight, 'D moves right', `${Math.round(before)} -> ${Math.round(after)}${walledRight ? ', against a block' : ''}`);
+  const walledLeft = await press('a', 'left');
+  check(await arena((s) => s.player.cx) < after - 40 || walledLeft, 'A moves left');
 
   await wait(400);
   const ground = await arena((s) => s.player.cy);
