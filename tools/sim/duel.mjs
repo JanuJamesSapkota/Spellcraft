@@ -21,6 +21,7 @@ const ai = args.ai || 'hard';
 const matches = Number(args.matches || 50);
 const firstSeed = Number(args.seed || 1);
 const theme = args.theme || 'random';
+const trace = Number(args.trace || 0); // sample positions every N seconds (use with --verbose)
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
 // hand the Phaser game to the rig without touching the game source
@@ -46,10 +47,10 @@ try {
 
   const results = [];
   for (let seed = firstSeed; seed < firstSeed + matches; seed++) {
-    results.push(await page.evaluate(async ({ seed, player, ai, theme }) => {
+    results.push(await page.evaluate(async ({ seed, player, ai, theme, trace }) => {
       const { runMatch } = await import('/tools/sim/match.js');
-      return runMatch(window.spellcraft, { seed, player, ai, theme });
-    }, { seed, player, ai, theme }));
+      return runMatch(window.spellcraft, { seed, player, ai, theme, trace });
+    }, { seed, player, ai, theme, trace }));
     if (errors.length) throw new Error(`page error in seed ${seed}: ${errors[0]}`);
   }
   report(results);

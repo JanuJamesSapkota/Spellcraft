@@ -16,7 +16,7 @@ function seeded(seed) {
 
 let clock = 1000;
 
-export function runMatch(game, { seed, player, ai, theme }) {
+export function runMatch(game, { seed, player, ai, theme, trace }) {
   game.loop.stop();
   const step = () => { clock += FRAME; game.headlessStep(clock, FRAME); };
 
@@ -38,14 +38,21 @@ export function runMatch(game, { seed, player, ai, theme }) {
   scene.fx.on('ko', (e) => { end = e.source || 'other'; });
 
   scene.playerBrain = createBot(player, seeded(seed + 7919));
-  let seconds = 0;
+  let seconds = 0, frame = 0;
+  const log = [];
+  const sample = () => {
+    const at = (f) => `${Math.round(f.x)},${Math.round(f.y)} hp${f.hp}${f.pulled ? ' pulled' : ''}`;
+    log.push(`${seconds.toFixed(1)}s ai ${at(scene.ai)} | player ${at(scene.player)}`);
+  };
   while (!scene.gameOver && seconds < TIME_LIMIT) {
     step();
     seconds += FRAME / 1000;
+    if (trace && ++frame % Math.round(60 * trace) === 0) sample();
   }
   const winner = !scene.gameOver ? 'none' : scene.result === 'DEFEAT' ? 'ai' : 'player';
   return {
     seed, winner, end, theme: scene.theme.id, seconds: +seconds.toFixed(1),
+    ...(trace ? { log, surfaces: scene.level.surfaces().map((s) => `${s.type} x${Math.round(s.x1)}-${Math.round(s.x2)} y${Math.round(s.y)}-${Math.round(s.bottom)}`) } : {}),
     player: { hp: scene.player.hp, ...stats.player },
     ai: { hp: scene.ai.hp, ...stats.ai }
   };
