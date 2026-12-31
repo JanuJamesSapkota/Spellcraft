@@ -118,37 +118,61 @@ function drift(q, h, loop, radius) {
   return gaps.length ? Math.min(1, gaps[gaps.length >> 1]) : 0;
 }
 
-// where the path crosses itself, the part in between is the loop that was meant
-function crossedLoop(q, h, loop) {
-  let best = null, most = 0;
+// every place the path crosses itself
+function crossings(q) {
+  const out = [];
   for (let i = 1; i < q.length; i++) {
-    for (let j = q.length - 1; j > i + 4; j--) {
+    for (let j = i + 3; j < q.length; j++) {
       const a = q[i-1], b = q[i], c = q[j-1], d = q[j];
       const den = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
       if (!den) continue;
       const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / den;
       const u = ((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / den;
-      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
-      const turn = Math.abs(h[j-1] - h[i-1]);
-      if (turn > 240 * DEG && turn < 450 * DEG && j - i > most) { most = j - i; best = q.slice(i - 1, j + 1); }
+      if (t >= 0 && t < 1 && u >= 0 && u < 1) out.push([i, j]);
     }
+  }
+  return out;
+}
+
+// a crossing that closes off about one full turn marks out the loop that was meant
+function crossedLoop(q, h, loop, crossed) {
+  let best = null, most = 0;
+  for (const [i, j] of crossed) {
+    const turn = Math.abs(h[j-1] - h[i-1]);
+    if (turn > 240 * DEG && turn < 450 * DEG && j - i > most) { most = j - i; best = q.slice(i - 1, j + 1); }
   }
   return best && most > (loop.to - loop.from) * 0.6 ? best : null;
 }
 
+// the stroke as a few straight pieces: keep only the points that stick out
+function simplify(q, slack) {
+  const a = q[0], b = q[q.length-1], length = dist(a, b);
+  let far = 0, at = 0;
+  for (let i = 1; i < q.length - 1; i++) {
+    const off = length > 1 ? Math.abs((b.x - a.x) * (q[i].y - a.y) - (b.y - a.y) * (q[i].x - a.x)) / length : dist(a, q[i]);
+    if (off > far) { far = off; at = i; }
+  }
+  if (far <= slack) return [a, b];
+  return [...simplify(q.slice(0, at + 1), slack).slice(0, -1), ...simplify(q.slice(at), slack)];
+}
+
 // two sharp corners, opposite ways, with real strokes either side: a Z
-function isZigzag(q, corners, step) {
-  const ends = [q[0], ...corners.map((c) => q[c.at]), q[q.length-1]];
-  for (let k = 0; k + 1 < corners.length; k++) {
-    const sharp = (c) => Math.abs(c.turn) > 68 * DEG && Math.abs(c.turn) < 235 * DEG;
-    if (!sharp(corners[k]) || !sharp(corners[k+1])) continue;
-    const [a, b, c, d] = ends.slice(k, k + 4);
+function isZigzag(q, len) {
+  const v = simplify(q, Math.max(5, Math.min(18, len * 0.045)));
+  const turnAt = (i) => wrap(Math.atan2(v[i+1].y - v[i].y, v[i+1].x - v[i].x) - Math.atan2(v[i].y - v[i-1].y, v[i].x - v[i-1].x));
+  // drop points that hardly bend, so each corner is counted once
+  for (let i = 1; i < v.length - 1;) {
+    if (Math.abs(turnAt(i)) < 35 * DEG) { v.splice(i, 1); i = 1; } else i++;
+  }
+  const sharp = (t) => Math.abs(t) > 68 * DEG && Math.abs(t) < 171 * DEG;
+  for (let i = 1; i + 2 < v.length; i++) {
+    const t = turnAt(i), u = turnAt(i + 1);
+    if (!sharp(t) || !sharp(u) || t * u > 0) continue;
+    const [a, b, c, d] = v.slice(i - 1, i + 3);
     const first = dist(a, b), middle = dist(b, c), last = dist(c, d);
-    const arc = (corners[k+1].at - corners[k].at) * step;
-    if (middle < 14 || middle < arc * 0.72 || first < middle * 0.3 || last < middle * 0.3) continue;
+    if (middle < 14 || first < middle * 0.3 || last < middle * 0.3) continue;
     // the outer strokes of a Z run nearly side by side
-    const side = ((b.x - a.x) * (d.x - c.x) + (b.y - a.y) * (d.y - c.y)) / (first * last);
-    if (side > 0.45) return true;
+    if (((b.x - a.x) * (d.x - c.x) + (b.y - a.y) * (d.y - c.y)) / (first * last) > 0.45) return true;
   }
   return false;
 }
@@ -171,8 +195,10 @@ export function recognise(points) {
   if (points.length < 2) return none;
   const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
   if (Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < 20) return none;
-  const { q, step } = prepare(points);
+  const { q, len } = prepare(points);
   const h = headings(q);
+  const crossed = crossings(q);
+  if (crossed.length > 5) return none; // a scribble
 
   // loops: circle and spiral
   const loop = biggestTurn(h);
@@ -183,19 +209,19 @@ export function recognise(points) {
     const jerks = bends.filter((a, i) => i && Math.abs(a - bends[i-1]) > 40 * DEG).length / bends.length;
     // a loop is smooth and open; scribbles jerk about, hooked lines are mostly straight
     if (ratio > 0.27 && radius > 8 && jerks < 0.035 && straightest(bends) < 0.55) {
-      const turns = loop.turn / TAU, crossed = crossedLoop(q, h, loop);
+      const turns = loop.turn / TAU, closed = crossedLoop(q, h, loop, crossed);
       // weights fitted on the simulated player: more turns and a second pass that
       // misses the first mean spiral; a path that crosses itself means circle
-      const spiral = 10 * turns + 3.8 * drift(q, h, loop, radius) - (crossed ? 1.6 : 0) > 17.3;
-      return spiral ? { shape: 'spiral', core: part } : { shape: 'circle', core: crossed || part };
+      const spiral = 10 * turns + 3.8 * drift(q, h, loop, radius) - (closed ? 1.6 : 0) > 17.3;
+      return spiral ? { shape: 'spiral', core: part } : { shape: 'circle', core: closed || part };
     }
   }
 
-  const corners = swings(h, 50 * DEG).filter((s) => Math.abs(s.turn) > 50 * DEG);
-  if (isZigzag(q, corners, step)) return { shape: 'zigzag', core: q };
+  if (crossed.length <= 2 && isZigzag(q, len)) return { shape: 'zigzag', core: q };
 
   // a line is mostly one straight stroke; anything else is left alone
-  if (loop.turn < 228 * DEG && corners.length <= 3 && straightest(h) > 0.46) return { shape: 'line', core: unhook(q, corners) };
+  const corners = swings(h, 50 * DEG).filter((s) => Math.abs(s.turn) > 50 * DEG);
+  if (corners.length <= 3 && straightest(h) > 0.46) return { shape: 'line', core: unhook(q, corners) };
   return none;
 }
 

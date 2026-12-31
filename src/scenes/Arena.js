@@ -2,7 +2,7 @@
 // sound live in themes/ and fx/, spells in combat/, AI in ai/.
 import Phaser from 'phaser';
 import * as C from '../config.js';
-import { classify } from '../spells.js';
+import { classify, recognise } from '../spells.js';
 import { createSpellGesture } from '../ai.js';
 import { createBrain } from '../ai/brain.js';
 import { Bus } from '../fx/bus.js';
@@ -107,9 +107,12 @@ export default class Arena extends Phaser.Scene {
       const stroke = this.stroke;
       this.stroke = null;
       if (this.gameOver || this.intro > 0 || !this.player.alive) return;
-      const shape = classify(stroke);
+      // the release is part of the stroke, even if no move event reported it
+      stroke.push({ x: ptr.x, y: ptr.y });
+      // core is the shape itself, without the drag towards the target
+      const { shape, core } = recognise(stroke);
       const camera = this.cameras.main;
-      const points = stroke.map((p) => {
+      const points = core.map((p) => {
         const w = camera.getWorldPoint(p.x, p.y);
         return { x: w.x, y: w.y };
       });
