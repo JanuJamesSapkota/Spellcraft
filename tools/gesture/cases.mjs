@@ -18,5 +18,9 @@ export default [
   ['quick Z', 'zigzag', path('400,300 480,296 425,365 510,362')],
   ['small spiral', 'spiral', loop(640, 300, 70, 14, 700, 30)],
   ['outward spiral', 'spiral', loop(640, 300, 10, 80, 800, 40, 1)],
+  ['line then a long drag to aim', 'line', path('300,500 360,470 420,440 480,410 560,412 660,420 770,428 880,436')],
+  ['sharp tight Z', 'zigzag', path('400,300 500,296 412,335 505,332')],
+  ['back and forth scrubbing', null, path('400,300 520,304 404,306 522,308 402,312 518,310')],
+  ['scribble', null, path('400,300 480,380 410,390 470,290 390,350 500,330 420,280 450,400 500,290 400,320')],
   ['a dot', null, path('300,300 304,303 306,301')]
 ];

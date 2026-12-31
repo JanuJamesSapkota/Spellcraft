@@ -5,7 +5,7 @@
 // TUNE is what thresholds were chosen on; HELD OUT has new seeds and a sloppier
 // player. Exits non-zero if a reported case, an AI gesture or a target fails.
 import { classify as before } from './old.js';
-import { classify } from '../../src/spells.js';
+import { classify, recognise } from '../../src/spells.js';
 import { createSpellGesture } from '../../src/ai.js';
 import { draw, NORMAL, HARSH, SHAPES, JUNK } from './human.mjs';
 import cases from './cases.mjs';
@@ -41,6 +41,25 @@ function measure(name, fn, level, firstSeed) {
 for (const [set, level, seed] of [['TUNE', NORMAL, 1000], ['HELD OUT', HARSH, 90000000]]) {
   measure(`${set} - old classifier`, before, level, seed);
   measure(`${set} - new classifier`, classify, level, seed);
+}
+
+// Aegis and the black hole are placed from the shape: how far off is its middle?
+console.log('\nhow far the placed middle is from the intended one, % of shape size (median / 90th)');
+for (const shape of ['circle', 'spiral']) {
+  const middle = (p) => {
+    if (shape === 'spiral') return { x: p.reduce((t, q) => t + q.x, 0) / p.length, y: p.reduce((t, q) => t + q.y, 0) / p.length };
+    const xs = p.map((q) => q.x), ys = p.map((q) => q.y);
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  };
+  const whole = [], core = [];
+  for (let i = 0; i < N; i++) {
+    const s = draw(shape, 90000000 + i * 7, HARSH), found = recognise(s.points);
+    if (found.shape !== shape) continue;
+    const off = (p) => 100 * Math.hypot(middle(p).x - s.centre.x, middle(p).y - s.centre.y) / s.size;
+    whole.push(off(s.points)); core.push(off(found.core));
+  }
+  const at = (list, share) => list.sort((a, b) => a - b)[Math.floor(list.length * share)].toFixed(0);
+  console.log(`${shape.padEnd(8)} whole stroke ${at(whole, 0.5)} / ${at(whole, 0.9)}   shape only ${at(core, 0.5)} / ${at(core, 0.9)}`);
 }
 
 console.log('\nreported cases');

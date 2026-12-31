@@ -48,8 +48,8 @@ function biggestTurn(h) {
   }
   // straight run-up and run-out are not part of it
   const { from, to } = best;
-  for (let i = from; i < to; i++) if (Math.abs(h[i] - h[from]) < 18 * DEG) best.from = i;
-  for (let i = to; i > best.from; i--) if (Math.abs(h[i] - h[to]) < 18 * DEG) best.to = i;
+  for (let i = from; i < to; i++) if (Math.abs(h[i] - h[from]) < 26 * DEG) best.from = i;
+  for (let i = to; i > best.from; i--) if (Math.abs(h[i] - h[to]) < 26 * DEG) best.to = i;
   return best;
 }
 
@@ -156,9 +156,12 @@ function simplify(q, slack) {
   return [...simplify(q.slice(0, at + 1), slack).slice(0, -1), ...simplify(q.slice(at), slack)];
 }
 
+// how far a point must stick out to count as a corner
+const cornerSlack = (len) => Math.max(5, Math.min(18, len * 0.045));
+
 // two sharp corners, opposite ways, with real strokes either side: a Z
 function isZigzag(q, len) {
-  const v = simplify(q, Math.max(5, Math.min(18, len * 0.045)));
+  const v = simplify(q, cornerSlack(len));
   const turnAt = (i) => wrap(Math.atan2(v[i+1].y - v[i].y, v[i+1].x - v[i].x) - Math.atan2(v[i].y - v[i-1].y, v[i].x - v[i-1].x));
   // drop points that hardly bend, so each corner is counted once
   for (let i = 1; i < v.length - 1;) {
@@ -175,6 +178,24 @@ function isZigzag(q, len) {
     if (((b.x - a.x) * (d.x - c.x) + (b.y - a.y) * (d.y - c.y)) / (first * last) > 0.45) return true;
   }
   return false;
+}
+
+// share of the turning that happens in sudden jumps: high for corners, low for curves
+function jumpy(h, { from, to }) {
+  let big = 0, all = 0;
+  for (let i = from + 1; i <= to; i++) {
+    const d = Math.abs(h[i] - h[i-1]);
+    all += d;
+    if (d > 20 * DEG) big += d;
+  }
+  return all ? big / all : 0;
+}
+
+// how much of the path its two longest straight pieces cover
+function twoLongest(q, len) {
+  const v = simplify(q, cornerSlack(len));
+  const [a, b = 0] = v.slice(1).map((p, i) => dist(v[i], p)).sort((x, y) => y - x);
+  return (a + b) / len;
 }
 
 // drop the little hooks a mouse leaves at either end of a line
@@ -200,8 +221,13 @@ export function recognise(points) {
   const crossed = crossings(q);
   if (crossed.length > 5) return none; // a scribble
 
-  // loops: circle and spiral
   const loop = biggestTurn(h);
+  // very sharp corners can be measured as turning the long way round, which looks
+  // like a loop, so a jerky Z is taken before the loops are considered
+  const zigzag = crossed.length <= 2 && isZigzag(q, len);
+  if (zigzag && jumpy(h, loop) > 0.4) return { shape: 'zigzag', core: q };
+
+  // loops: circle and spiral
   if (loop.turn > 228 * DEG) {
     const part = q.slice(loop.from, loop.to + 2);
     const { ratio, radius } = roundness(part);
@@ -212,16 +238,17 @@ export function recognise(points) {
       const turns = loop.turn / TAU, closed = crossedLoop(q, h, loop, crossed);
       // weights fitted on the simulated player: more turns and a second pass that
       // misses the first mean spiral; a path that crosses itself means circle
-      const spiral = 10 * turns + 3.8 * drift(q, h, loop, radius) - (closed ? 1.6 : 0) > 17.3;
+      const off = drift(q, h, loop, radius);
+      const spiral = turns > 2.4 || (off > 0.15 && 10 * turns + 3.8 * off - (closed ? 1.6 : 0) > 17.3);
       return spiral ? { shape: 'spiral', core: part } : { shape: 'circle', core: closed || part };
     }
   }
 
-  if (crossed.length <= 2 && isZigzag(q, len)) return { shape: 'zigzag', core: q };
+  if (zigzag) return { shape: 'zigzag', core: q };
 
-  // a line is mostly one straight stroke; anything else is left alone
+  // a line is one straight stroke, or one and a drag to aim; anything else is left alone
   const corners = swings(h, 50 * DEG).filter((s) => Math.abs(s.turn) > 50 * DEG);
-  if (corners.length <= 3 && straightest(h) > 0.46) return { shape: 'line', core: unhook(q, corners) };
+  if ((corners.length <= 3 && straightest(h) > 0.46) || twoLongest(q, len) > 0.75) return { shape: 'line', core: unhook(q, corners) };
   return none;
 }
 
