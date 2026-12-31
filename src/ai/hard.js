@@ -60,7 +60,8 @@ function threatTo(me, projectiles) {
     const speed = p.vx * p.vx + p.vy * p.vy;
     if (speed < 1) continue;
     const t = -((p.x - me.x) * p.vx + (p.y - me.y) * p.vy) / speed;
-    if (t <= 0 || t > 1.5 || Math.hypot(p.x + p.vx * t - me.x, p.y + p.vy * t - me.y) > p.size + 62) continue;
+    const bodyClearance = p.kind === 'bolt' ? p.size + 24 : p.size + 38;
+    if (t <= 0 || t > 1.5 || Math.hypot(p.x + p.vx * t - me.x, p.y + p.vy * t - me.y) > bodyClearance) continue;
     if (!best || t < best.t) best = { ...p, t };
   }
   return best;
@@ -167,7 +168,8 @@ export function createHardBrain() {
 
     if (me.pulled && shield) return 'aegis'; // held in their black hole: cover up
     if (threat) {
-      if (threat.t > DRAW.repel + 0.03 && threat.t < 0.55 && roll < 0.75) return 'repel';
+      const repelChance = threat.kind === 'bolt' ? 0.3 : 0.75;
+      if (threat.t > DRAW.repel + 0.03 && threat.t < 0.55 && roll < repelChance) return 'repel';
       if (shield && threat.t > DRAW.aegis + 0.42 && (threat.kind === 'fireball' || me.hp < 60)) return 'aegis';
     }
     // any hit cancels a charging spell, so stop their black hole
