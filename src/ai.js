@@ -161,7 +161,7 @@ function chooseSpell(o, distance, verticalGap, pullTarget, incoming) {
 
   // React to a projectile on a collision course before choosing an attack.
   // Repel is immediate; Aegis needs enough warning for its 0.5s cast.
-  if (incoming && incoming.timeToImpact <= 0.28) return 'repel';
+  if (incoming && incoming.timeToImpact <= (incoming.kind === 'bolt' ? 0.16 : 0.28)) return 'repel';
   if (incoming && incoming.timeToImpact >= 0.5 && incoming.timeToImpact <= 1.1) return 'aegis';
 
   // 1. Interrupt a charging Black Hole with the instant strike.
@@ -216,7 +216,8 @@ function findIncomingProjectile(o) {
     if (timeToImpact <= 0 || timeToImpact > 1.1) continue;
     const closestX = projectile.x + projectile.vx * timeToImpact;
     const closestY = projectile.y + projectile.vy * timeToImpact;
-    if (Math.hypot(closestX - o.x, closestY - o.y) > 78) continue;
+    const bodyClearance = projectile.kind === 'bolt' ? projectile.size + 22 : projectile.size + 38;
+    if (Math.hypot(closestX - o.x, closestY - o.y) > bodyClearance) continue;
     if (!best || timeToImpact < best.timeToImpact) best = { ...projectile, timeToImpact };
   }
   return best;
