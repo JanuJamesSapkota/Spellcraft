@@ -28,4 +28,4 @@ export const SPHERE_TIME = 3, PULL_SPEED = 250, PULL_RANGE = 450;
 export const MIN_PULL_SPEED = 45; // weaker than this and the black hole lets go
 export const PULL_REACH = PULL_RANGE * (1 - Math.pow(MIN_PULL_SPEED / (PULL_SPEED * 2), 1 / 1.5));
 export const CAST_TIME = { line: 0, zigzag: 0, circle: 0, spiral: 1.0, aegis: 0.4 };
-export const AEGIS_TIME = 2.5, AEGIS_RADIUS = 76, AEGIS_HITS = 3;
+export const AEGIS_TIME = 1.5, AEGIS_RADIUS = 76, AEGIS_HITS = 3;
