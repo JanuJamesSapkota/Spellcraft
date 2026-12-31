@@ -42,7 +42,7 @@ Gesture recognition and aiming are separate: the drawn path selects the spell; p
 | Circle | Fireball | Cursor-aimed orange projectile; 24 damage; strong upward/outward knockback. |
 | Zigzag | Lightning | Instant cursor-aimed strike; 9 damage; 600px range; stops at solid obstacles and opposing Aegis. |
 | Spiral | Black Hole | Placed at the gesture's average world position; lasts 3s; pulls opposing fighters within its effective range; caster is immune. One active per caster. |
-| Circle around caster | Aegis | Control field centred on the caster; 0.4s interruptible cast; lasts 2.5s; absorbs up to 3 hostile projectiles; one active per caster. |
+| Circle around caster | Aegis | Control field centred on the caster; 0.4s interruptible cast; lasts 1.5s; absorbs up to 3 hostile projectiles; one active per caster. |
 | Line crossing hostile projectile | Repel | Redirects the crossed projectile along the drawn line's start-to-end direction and transfers ownership. Otherwise, a line is Magic Bolt. |
 
 Spell categories are Offensive (Magic Bolt, Fireball, Lightning), Defensive (Repel) and Control (Black Hole, Aegis). These are classifications, not separate casting systems.
@@ -51,7 +51,7 @@ Current tuning verified in `src/config.js`:
 - Damage: Magic Bolt 12, Fireball 24, Lightning 9.
 - Magic Bolt cooldown: 0.45s.
 - Black Hole: 1.0s cast, 3s active duration, 450px pull radius.
-- Aegis: 0.4s cast, 2.5s duration, radius 76, 3 hits.
+- Aegis: 0.4s cast, 1.5s duration, radius 76, 3 hits.
 - Magic Bolt speed 1100; Fireball speed 400.
 - Other spell cast times are zero.
 
@@ -69,7 +69,7 @@ Current tuning verified in `src/config.js`:
 - Normal AI has a separate defensive reaction timer to prevent a single incoming projectile from repeatedly bypassing its normal attack cooldown.
 - Hard AI has its own spell-drawing/recovery timers and separate Black Hole/Aegis recovery timers. Inspect the current implementation before changing these.
 
-## Latest change — 31 December 2026
+## Latest changes — 31 December 2026
 
 Magic Bolt's visual was restored to a slim blue line/streak in `src/fx/vfx.js`. Both AI difficulties were adjusted to react to projectiles only when their predicted path passes closer to the fighter's body. Magic Bolt has a smaller detection clearance, and the AI response is deliberately less reliable for it.
 
@@ -108,11 +108,14 @@ if (p.kind === 'bolt') {
 
 The Hard AI Magic Bolt Repel chance was initially 30%, then raised to 55% after feedback that 30% was too low. The current code is 55%; this replaces the earlier 30% value.
 
+Aegis duration was reduced from 2.5 seconds to 1.5 seconds in `src/config.js`. Its cast time (0.4s), radius (76) and absorption limit (3 hostile projectiles) are unchanged.
+
 Relevant commits:
 - Magic Bolt visual and initial AI proximity/Repel tuning: `074913f026fb2fd75a9410a65c44b31378c0f4bc`, `b101bd73e754bffe8d88872f7a8f841c7c17e4a5`, `6e381625e3e5c948b56a79b9e98a57e8155cdcf0`.
 - Hard AI Magic Bolt Repel chance updated from 30% to 55%: `98208b2e9fbcfba18abefd20db443f55d413abfe`.
+- Aegis duration reduced to 1.5 seconds: `ffdd76d732369ed35552a5e5c9a750f94aa17590`.
 
-These latest changes were committed to `main`; they have not been browser/runtime tested.
+The latest changes were committed to `main`; they have not been browser/runtime tested.
 
 ## Working rules
 
