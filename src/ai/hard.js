@@ -168,7 +168,7 @@ export function createHardBrain() {
 
     if (me.pulled && shield) return 'aegis'; // held in their black hole: cover up
     if (threat) {
-      const repelChance = threat.kind === 'bolt' ? 0.3 : 0.75;
+      const repelChance = threat.kind === 'bolt' ? 0.55 : 0.75;
       if (threat.t > DRAW.repel + 0.03 && threat.t < 0.55 && roll < repelChance) return 'repel';
       if (shield && threat.t > DRAW.aegis + 0.42 && (threat.kind === 'fireball' || me.hp < 60)) return 'aegis';
     }
