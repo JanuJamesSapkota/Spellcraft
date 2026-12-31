@@ -12,7 +12,16 @@ export function createVfx(scene) {
       g.clear();
       for (const s of scene.magic.spheres) g.fillStyle(0x7f77dd, 0.4).fillCircle(s.x, s.y, 45);
       for (const f of scene.magic.fields) g.lineStyle(4, 0x69c4ff, 0.9).strokeCircle(f.owner.cx, f.owner.cy, AEGIS_RADIUS);
-      for (const p of scene.magic.projectiles) g.fillStyle(p.kind === 'bolt' ? 0x378add : 0xd85a30).fillCircle(p.x, p.y, p.kind === 'bolt' ? 10 : 24);
+      for (const p of scene.magic.projectiles) {
+        if (p.kind === 'bolt') {
+          // Magic Bolt is a slim blue streak rather than a round projectile.
+          const speed = Math.hypot(p.vx, p.vy) || 1;
+          const dx = p.vx / speed * 16, dy = p.vy / speed * 16;
+          g.lineStyle(5, 0x378add, 1).lineBetween(p.x - dx, p.y - dy, p.x + dx, p.y + dy);
+        } else {
+          g.fillStyle(0xd85a30).fillCircle(p.x, p.y, 24);
+        }
+      }
       for (const w of warnings) {
         w.seconds -= dt;
         if (w.seconds > 0) g.fillStyle(0xffc107, 0.25).fillRect(w.x, w.y, w.w, w.h).lineStyle(3, 0xffc107, 0.9).strokeRect(w.x, w.y, w.w, w.h);
