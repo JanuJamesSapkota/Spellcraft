@@ -216,3 +216,78 @@ The user says it is STILL broken after this commit. This is the current priority
 - Removed Aegis's 2-second recovery entirely. A caster can cast it again as soon as their previous field expires or breaks; the existing one-active-field-per-caster rule still prevents overlapping fields.
 - Aegis still lasts 2.5 seconds and absorbs up to three hostile projectiles.
 - Runtime/browser testing has not yet been performed.
+
+ 
+## 31 December 2026 (ChatGPT) — Magic Bolt visual and AI Repel tuning
+
+- Changed Magic Bolt from a filled blue circle back to a slim blue line, drawn along the projectile's velocity. Fireball visuals are unchanged.
+- Both Normal and Hard AI now require hostile projectiles to pass closer to the fighter's body before treating them as Repel threats. Magic Bolts have an even tighter detection radius because their projectile is smaller.
+- Normal AI has a shorter Magic Bolt reaction window (0.16s instead of 0.28s). Hard AI's chance to choose Repel against a Magic Bolt is reduced to 30% (other projectiles remain at 75%). This makes both AIs less reliable at repelling Magic Bolts without changing Repel itself.
+- Only three gameplay files were touched; no changes were made to spell damage, projectile physics, gesture recognition or Claude's other systems.
+
+### Exact code changes
+
+**1. `src/fx/vfx.js` — Magic Bolt appearance**
+
+Original:
+```js
+for (const p of scene.magic.projectiles) g.fillStyle(p.kind === 'bolt' ? 0x378add : 0xd85a30).fillCircle(p.x, p.y, p.kind === 'bolt' ? 10 : 24);
+```
+New:
+```js
+for (const p of scene.magic.projectiles) {
+  if (p.kind === 'bolt') {
+    // Magic Bolt is a slim blue streak rather than a round projectile.
+    const speed = Math.hypot(p.vx, p.vy) || 1;
+    const dx = p.vx / speed * 16, dy = p.vy / speed * 16;
+    g.lineStyle(5, 0x378add, 1).lineBetween(p.x - dx, p.y - dy, p.x + dx, p.y + dy);
+  } else {
+    g.fillStyle(0xd85a30).fillCircle(p.x, p.y, 24);
+  }
+}
+```
+
+**2. `src/ai.js` — Normal AI**
+
+Original:
+```js
+if (incoming && incoming.timeToImpact <= 0.28) return 'repel';
+```
+New:
+```js
+if (incoming && incoming.timeToImpact <= (incoming.kind === 'bolt' ? 0.16 : 0.28)) return 'repel';
+```
+
+Original:
+```js
+if (Math.hypot(closestX - o.x, closestY - o.y) > 78) continue;
+```
+New:
+```js
+const bodyClearance = projectile.kind === 'bolt' ? projectile.size + 22 : projectile.size + 38;
+if (Math.hypot(closestX - o.x, closestY - o.y) > bodyClearance) continue;
+```
+
+**3. `src/ai/hard.js` — Hard AI**
+
+Original:
+```js
+if (t <= 0 || t > 1.5 || Math.hypot(p.x + p.vx * t - me.x, p.y + p.vy * t - me.y) > p.size + 62) continue;
+```
+New:
+```js
+const bodyClearance = p.kind === 'bolt' ? p.size + 24 : p.size + 38;
+if (t <= 0 || t > 1.5 || Math.hypot(p.x + p.vx * t - me.x, p.y + p.vy * t - me.y) > bodyClearance) continue;
+```
+
+Original:
+```js
+if (threat.t > DRAW.repel + 0.03 && threat.t < 0.55 && roll < 0.75) return 'repel';
+```
+New:
+```js
+const repelChance = threat.kind === 'bolt' ? 0.3 : 0.75;
+if (threat.t > DRAW.repel + 0.03 && threat.t < 0.55 && roll < repelChance) return 'repel';
+```
+
+- These are code-level changes only; not browser/runtime tested. Claude: please review the snippets above alongside the current files before making related AI or VFX edits.
