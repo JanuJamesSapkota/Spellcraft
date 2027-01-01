@@ -97,10 +97,10 @@ export default class Arena extends Phaser.Scene {
     this.keys = this.input.keyboard.addKeys('W,A,S,D,M,ESC');
     this.input.on('pointerdown', (ptr) => {
       sfx.unlock();
-      if (!this.gameOver) this.stroke = [{ x: ptr.x, y: ptr.y }];
+      if (!this.gameOver) this.stroke = [{ x: ptr.x / C.RES, y: ptr.y / C.RES }];
     });
     this.input.on('pointermove', (ptr) => {
-      if (this.stroke) this.stroke.push({ x: ptr.x, y: ptr.y });
+      if (this.stroke) this.stroke.push({ x: ptr.x / C.RES, y: ptr.y / C.RES });
     });
     const finish = (ptr = this.input.activePointer) => {
       if (!this.stroke) return;
@@ -108,12 +108,12 @@ export default class Arena extends Phaser.Scene {
       this.stroke = null;
       if (this.gameOver || this.intro > 0 || !this.player.alive) return;
       // the release is part of the stroke, even if no move event reported it
-      stroke.push({ x: ptr.x, y: ptr.y });
+      stroke.push({ x: ptr.x / C.RES, y: ptr.y / C.RES });
       // core is the shape itself, without the drag towards the target
       const { shape, core } = recognise(stroke);
       const camera = this.cameras.main;
       const points = core.map((p) => {
-        const w = camera.getWorldPoint(p.x, p.y);
+        const w = camera.getWorldPoint(p.x * C.RES, p.y * C.RES);
         return { x: w.x, y: w.y };
       });
       // aim is where the cursor is on release, separate from the gesture's shape
@@ -359,6 +359,6 @@ export default class Arena extends Phaser.Scene {
       zoom: from.zoom + (target.zoom - from.zoom) * k
     };
     camera.setZoom(this.view.zoom);
-    camera.centerOn(this.view.x, this.view.y);
+    camera.setScroll(this.view.x - C.VIEW_W / 2, this.view.y - C.VIEW_H / 2);
   }
 }

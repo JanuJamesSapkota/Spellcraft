@@ -1,6 +1,8 @@
 // ui-kit.js - the look and the small parts shared by the menu and the HUD.
 import { sfx } from '../fx/sfx.js';
 
+import { RES } from '../config.js';
+
 export const DISPLAY = "Impact, Haettenschweiler, Anton, 'Arial Black', sans-serif";
 export const BODY = "'Trebuchet MS', 'Segoe UI', Arial, sans-serif";
 export const INK = 0x0b0910;
@@ -166,8 +168,9 @@ export function previewKey(scene, theme, w, h) {
   const info = themeInfo(theme);
   const key = `ui-preview-${info.id}-${w}x${h}`;
   if (scene.textures.exists(key)) return key;
-  const texture = scene.textures.createCanvas(key, w, h);
+  const texture = scene.textures.createCanvas(key, w * RES, h * RES);
   const ctx = texture.getContext();
+  ctx.scale(RES, RES);
   plainPreview(ctx, w, h, info);
   ctx.save();
   try {

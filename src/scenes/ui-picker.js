@@ -1,5 +1,5 @@
 // ui-picker.js - the big popup: difficulty (or training notes) and the arena grid.
-import { VIEW_W, VIEW_H } from '../config.js';
+import { VIEW_W, VIEW_H, RES } from '../config.js';
 import { THEMES, themeById } from '../themes/index.js';
 import { sfx } from '../fx/sfx.js';
 import { BODY, COL, INK, button, fit, label, loadPrefs, previewKey, savePrefs, slab, themeInfo } from './ui-kit.js';
@@ -13,10 +13,11 @@ function randomKey(scene) {
   const key = 'ui-preview-random';
   if (scene.textures.exists(key)) return key;
   const sources = THEMES.map((t) => scene.textures.get(previewKey(scene, t, THUMB_W, THUMB_H)).getSourceImage());
-  const texture = scene.textures.createCanvas(key, THUMB_W, THUMB_H);
+  const texture = scene.textures.createCanvas(key, THUMB_W * RES, THUMB_H * RES);
   const ctx = texture.getContext();
+  ctx.scale(RES, RES);
   const step = THUMB_W / sources.length;
-  sources.forEach((image, i) => ctx.drawImage(image, i * step, 0, step + 1, THUMB_H, i * step, 0, step + 1, THUMB_H));
+  sources.forEach((image, i) => ctx.drawImage(image, i * step * RES, 0, (step + 1) * RES, THUMB_H * RES, i * step, 0, step + 1, THUMB_H));
   ctx.fillStyle = 'rgba(11,9,16,0.45)';
   ctx.fillRect(0, 0, THUMB_W, THUMB_H);
   ctx.font = "80px Impact, Anton, 'Arial Black', sans-serif";
@@ -41,7 +42,7 @@ export function createPicker(scene, { testing, onStart, onClose, onSoon }) {
   let started = false;
 
   const root = scene.add.container(0, 0).setDepth(100);
-  const shade = scene.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, INK, 0.78).setInteractive();
+  const shade = scene.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W, VIEW_H, INK, 0.55).setInteractive();
   const back = scene.add.graphics();
   back.fillStyle(COL.panel, 0.98).fillRoundedRect(22, 14, 1236, 692, 16);
   back.lineStyle(6, INK, 1).strokeRoundedRect(22, 14, 1236, 692, 16);
@@ -101,7 +102,7 @@ export function createPicker(scene, { testing, onStart, onClose, onSoon }) {
     const tile = scene.add.container(GRID_X + (i % 3) * (TW + GAP_X) + TW / 2, GRID_Y + Math.floor(i / 3) * (TH + GAP_Y) + TH / 2);
     const g = scene.add.graphics(), top = scene.add.graphics();
     const key = entry.theme ? previewKey(scene, entry.theme, THUMB_W, THUMB_H) : randomKey(scene);
-    const thumb = scene.add.image(0, -TH / 2 + 6 + THUMB_H / 2, key);
+    const thumb = scene.add.image(0, -TH / 2 + 6 + THUMB_H / 2, key).setScale(1 / RES);
     const name = fit(label(scene, -TW / 2 + 10, 20, entry.name, 24, { originX: 0 }), TW - 20);
     const tagline = label(scene, -TW / 2 + 10, 35, entry.tagline, 12, { font: BODY, colour: '#cfc8de', originX: 0, originY: 0, wrap: TW - 20, lines: 2 });
     const features = fit(label(scene, -TW / 2 + 10, TH / 2 - 13, entry.features.join('  •  '), 12,

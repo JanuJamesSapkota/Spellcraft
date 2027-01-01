@@ -196,3 +196,5 @@ timeout -k 5 600 node tools/sim/duel.mjs --player novice|skilled|normal --ai nor
 Check APIs in `node_modules/phaser/src` rather than trusting Phaser 3 memory: the FX
 pipelines were replaced by filters, `setTintFill` and `Geom.Point` are gone. Canvas
 textures (`textures.createCanvas`) plus `Phaser.BlendModes.ADD` cover most glows.
+
+- The canvas has `RES` (1 to 2) pixels per game unit (`src/fx/sharp.js`). Keep drawing in 1280x720 units. `bakedImage` returns an image already scaled down, so never call `setScale`/`setDisplaySize` on it (wrap it in a container). `bake` textures used for particles or tiles stay 1x unless you pass `RES` and scale them yourself.

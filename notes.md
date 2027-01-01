@@ -26,6 +26,22 @@ This is the current shared handoff for ChatGPT and Claude. Read it before editin
 - Include useful comments for non-obvious code changes. Keep changes focused and avoid disturbing unrelated work.
 - Do not claim browser/runtime testing unless it was actually performed.
 
+## Screen and menu
+
+- The canvas is drawn at the screen's real pixel count (up to 2x). Game code still uses 1280x720 units; `src/fx/sharp.js` does the scaling. Mouse positions must be divided by `RES`, and `bakedImage` results must not be re-scaled with `setScale`.
+- Menu has an arena picker (theme, difficulty). Only the plain placeholder arenas exist so far; the eight themed arenas, new animations, VFX and sound are not built yet.
+
+## Gesture recognition
+
+- `src/spells.js` was rewritten on 1 January 2027 for rushed drawing and for the drag towards the target. `recognise()` returns the shape plus the stroke without its aiming tail; unclear strokes cast nothing.
+- Test with `node tools/gesture/test.mjs` (simulated player, not real hands).
+
+## Testing
+
+- `node tools/smoke.mjs` (add `--dpr 2`): real mouse and keyboard run-through.
+- `node tools/sim/duel.mjs --player novice|skilled|normal --ai hard --matches 30`: AI against bots.
+- `node tools/check-layouts.mjs`: arena layouts are reachable.
+
 ## Controls and match flow
 
 - A/D move, W jump, S drop/fast-fall, mouse drag draws a spell, Escape returns to the menu, M toggles sound.

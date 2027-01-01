@@ -1,12 +1,14 @@
 // kit.js - helpers shared by every theme. See docs/ENGINE.md.
+import { RES } from '../config.js';
 
 let bakeCount = 0;
 
 // Paint once with the 2D canvas API (gradients, glows, curves) and get a texture key
 // back. Baked textures are freed automatically when the match ends.
-export function bake(scene, width, height, paint) {
+export function bake(scene, width, height, paint, res = 1) {
   const key = `baked-${++bakeCount}`;
-  const texture = scene.textures.createCanvas(key, Math.max(1, Math.ceil(width)), Math.max(1, Math.ceil(height)));
+  const texture = scene.textures.createCanvas(key, Math.max(1, Math.ceil(width * res)), Math.max(1, Math.ceil(height * res)));
+  texture.getContext().scale(res, res);
   paint(texture.getContext(), width, height);
   texture.refresh();
   scene.events.once('shutdown', () => scene.textures.remove(key));
@@ -14,13 +16,14 @@ export function bake(scene, width, height, paint) {
 }
 
 // A baked image whose (0,0) is the top-left of the box being painted, with `pad`
-// pixels of spare room on every side for things that stick out.
+// pixels of spare room on every side for things that stick out. It comes back already
+// scaled to stay sharp, so don't call setScale on it.
 export function bakedImage(scene, x, y, width, height, paint, pad = 0) {
   const key = bake(scene, width + pad * 2, height + pad * 2, (ctx) => {
     ctx.translate(pad, pad);
     paint(ctx, width, height);
-  });
-  return scene.add.image(x - pad, y - pad, key).setOrigin(0, 0);
+  }, RES);
+  return scene.add.image(x - pad, y - pad, key).setOrigin(0, 0).setScale(1 / RES);
 }
 
 export function roundRect(ctx, x, y, w, h, r) {

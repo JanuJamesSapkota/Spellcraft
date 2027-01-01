@@ -1,21 +1,22 @@
 // ui-title.js - the animated duel behind the main menu.
-import { VIEW_W, VIEW_H } from '../config.js';
+import { VIEW_W, VIEW_H, RES } from '../config.js';
 import { COL, INK } from './ui-kit.js';
 
 const GRAVITY = 2000;
 
 function bakeSky(scene) {
   if (scene.textures.exists('ui-title-bg')) return;
-  const texture = scene.textures.createCanvas('ui-title-bg', VIEW_W, VIEW_H);
+  const texture = scene.textures.createCanvas('ui-title-bg', VIEW_W * RES, VIEW_H * RES);
   const ctx = texture.getContext();
+  ctx.scale(RES, RES);
   const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-  for (const [at, colour] of [[0, '#120c28'], [0.45, '#3d1b55'], [0.72, '#b3364a'], [0.9, '#ff8a3c']]) sky.addColorStop(at, colour);
+  for (const [at, colour] of [[0, '#2463d6'], [0.45, '#46a8ff'], [0.72, '#a5e2ff'], [0.9, '#ffe7ad']]) sky.addColorStop(at, colour);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   // a low sun with rays
   ctx.save();
   ctx.translate(VIEW_W / 2, 640);
-  ctx.fillStyle = 'rgba(255,214,90,0.07)';
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
   for (let i = 0; i < 18; i++) {
     ctx.rotate(Math.PI / 9);
     ctx.beginPath();
@@ -32,7 +33,7 @@ function bakeSky(scene) {
   }
   ctx.restore();
   // two ranges of jagged peaks
-  for (const [colour, base, height, step] of [['#4a1d4c', 610, 190, 150], ['#24112f', 660, 130, 105]]) {
+  for (const [colour, base, height, step] of [['#6f93dd', 610, 190, 150], ['#43609f', 660, 130, 105]]) {
     ctx.fillStyle = colour;
     ctx.beginPath();
     ctx.moveTo(0, VIEW_H);
@@ -40,7 +41,7 @@ function bakeSky(scene) {
     ctx.lineTo(VIEW_W, VIEW_H);
     ctx.fill();
   }
-  ctx.fillStyle = '#0e0a16';
+  ctx.fillStyle = '#2b3f70';
   ctx.fillRect(0, 662, VIEW_W, VIEW_H - 662);
   texture.refresh();
 }
@@ -90,7 +91,7 @@ function drawFigure(g, f, time) {
 
 export function createTitleBackdrop(scene) {
   bakeSky(scene);
-  scene.add.image(0, 0, 'ui-title-bg').setOrigin(0);
+  scene.add.image(0, 0, 'ui-title-bg').setOrigin(0).setScale(1 / RES);
   const world = scene.add.graphics();
 
   // solid ledges (dark, outlined) and jump-through platforms (pale, dashed)
@@ -115,7 +116,6 @@ export function createTitleBackdrop(scene) {
     air: false, cast: 0, hurt: 0, spin: 0, shield: 0, phase: side * 2
   }));
   const shots = [], sparks = [], bolts = [];
-  const embers = Array.from({ length: 36 }, () => ({ x: Math.random() * VIEW_W, y: Math.random() * VIEW_H, r: 1 + Math.random() * 2.5, v: 20 + Math.random() * 60 }));
   let time = 0, next = 0.5, turn = 0, pending = null;
 
   const burst = (x, y, colour, count) => {
@@ -194,11 +194,6 @@ export function createTitleBackdrop(scene) {
       }
 
       g.clear();
-      for (const e of embers) {
-        e.y -= e.v * dt;
-        if (e.y < -5) e.y = VIEW_H + 5;
-        g.fillStyle(0xffc46b, 0.35).fillCircle(e.x + Math.sin(time + e.v) * 12, e.y, e.r);
-      }
       for (const f of fighters) drawFigure(g, f, time);
       for (let i = shots.length - 1; i >= 0; i--) {
         const s = shots[i], b = s.target;

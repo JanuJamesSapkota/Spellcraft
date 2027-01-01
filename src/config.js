@@ -1,5 +1,8 @@
 // config.js - every tuning number in one place.
 export const VIEW_W = 1280, VIEW_H = 720;
+// screen pixels per game unit: 1 on a plain screen, up to 2 on a sharp one (see fx/sharp.js)
+export const RES = typeof window === 'undefined' ? 1
+  : Math.max(1, Math.min(2, Math.ceil(Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H) * window.devicePixelRatio * 2) / 2));
 export const ARENA_W = 2400, FLOOR_Y = 620, WALL = 40;
 export const KILL_Y = 900;      // falling below this is a knockout
 export const CEILING_Y = -420;  // highest point anything can reach

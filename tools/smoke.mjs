@@ -1,7 +1,7 @@
 // smoke.mjs - plays the real game with a real mouse and keyboard, in real time.
 // The duel rig skips input, so this is what checks that a person can play.
 //
-//   node tools/smoke.mjs [--shots /some/folder]
+//   node tools/smoke.mjs [--dpr 2] [--shots /some/folder]
 //
 // If the menu is laid out differently, change MENU below.
 import { createRequire } from 'node:module';
@@ -18,7 +18,7 @@ const MENU = [[640, 364], [182, 266], [182, 646]]; // PLAY, HARD, FIGHT!
 
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 const root = fileURLToPath(new URL('..', import.meta.url));
-const limit = setTimeout(() => { console.error('smoke: time limit hit'); process.exit(2); }, 150000);
+const limit = setTimeout(() => { console.error('smoke: time limit hit'); process.exit(2); }, 280000);
 
 const server = await createServer({
   root, logLevel: 'error', plugins: [expose], cacheDir: `${root}.vite-cache`,
@@ -33,7 +33,9 @@ const check = (ok, what, detail = '') => {
 try {
   await server.listen();
   browser = await playwright.chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  // --dpr 2 tests a sharp screen, where the canvas has more pixels than game units
+  const dpr = process.argv.includes('--dpr') ? Number(process.argv[process.argv.indexOf('--dpr') + 1]) : 1;
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: dpr });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -112,7 +114,9 @@ try {
   for (const [name, shape] of Object.entries(gestures)) {
     await arena((s) => { s.log.length = 0; s.player.casting = null; });
     await draw(shape(await where()));
-    await wait(1500);
+    // cast times are game time, which runs slow without a graphics card
+    await page.waitForFunction(() => window.spellcraft.scene.getScene('Arena').log.length, null, { timeout: 20000 }).catch(() => {});
+    await wait(300);
     const cast = await arena((s) => s.log.join(','));
     check(cast === expected[name], `drawing ${name} casts it`, cast || 'nothing cast');
     if (name === 'spiral') await shot('3-blackhole');
@@ -120,13 +124,14 @@ try {
   }
 
   await arena((s) => { s.damage(s.opponentOf(s.player), 999, { source: 'bolt', by: s.player }); });
+  await page.waitForFunction(() => window.spellcraft.scene.getScene('Arena').gameOver, null, { timeout: 20000 }).catch(() => {});
   await wait(3500);
   await shot('4-end');
   check(await arena((s) => s.gameOver && s.result === 'VICTORY'), 'knocking out the AI wins the round');
   await click([640, 380]); // PLAY AGAIN
   await wait(800);
   check(await arena((s) => !s.gameOver && s.player.hp === 100), 'PLAY AGAIN starts a fresh match');
-  await page.keyboard.press('Escape');
+  await page.keyboard.down('Escape'); await wait(300); await page.keyboard.up('Escape'); // held like a real key
   await wait(800);
   check(await page.evaluate(() => window.spellcraft.scene.isActive('Home') && !window.spellcraft.scene.isActive('Arena')), 'Escape returns to the menu');
   check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
